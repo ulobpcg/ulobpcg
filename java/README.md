@@ -19,6 +19,7 @@ java/
 
 ### 1. `sparse-eigensolvers-java` (`Lobpcg.java`)
 - **Archive**: [Google Code Archive — `sparse-eigensolvers-java`](https://code.google.com/archive/p/sparse-eigensolvers-java/) (led by M. E. Argentati and collaborators, University of Colorado Denver).
+- **Key Author**: Merico E. Argentati (University of Colorado Denver; no verified public personal GitHub handle).
 - **Overview**: Historical pure-Java port of the 2007 BLOPEX LOBPCG algorithm (`Lobpcg.java`) for sparse symmetric generalized eigenproblems on the JVM, following the original BLOPEX one-block-call formulation with `double` precision and invariant deflation.
 
 ### 2. JVM Native Bridges (JNI / Java 22+ FFM API)

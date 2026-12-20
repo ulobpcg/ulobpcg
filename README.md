@@ -75,7 +75,9 @@ Synthesizing all audited production implementations and recent literature (see [
 
 ## Core Companion Manuscripts
 
-- **Andrew V. Knyazev (2026)**, *Toward Efficient and Stable LOBPCG* (SIAM SISC style, 41 pages) — housed in [`docs/paper/`](docs/paper/README.md) ([PDF](docs/paper/main.pdf), [LaTeX](docs/paper/main.tex), [experiments](docs/paper/experiments/run_paper_benchmarks.m)); provides the repository-wide implementation synthesis, priority accounting, finite-precision proofs, 6-paper review, 9-codebase audit, and reproducible benchmarks (`CPython 3.15.3 / NumPy 2.5.5 / SciPy 1.18.1`, `MATLAB R2026b`, `GNU Octave 10.2.0`).
-- **Andrew V. Knyazev (2026)**, *Non-Invariant Linear Constraints in LOBPCG* (SIAM SISC style, 15 pages) — mathematical analysis and 18-case benchmarks for general non-invariant linear constraints $Y^* B x = 0$ (currently maintained alongside active MATLAB development in [`lobpcg/blopex`](https://github.com/lobpcg/blopex)).
+- **Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)) (2026)**, *Toward Efficient and Stable LOBPCG* (SIAM SISC style, 41 pages) — housed in [`docs/paper/`](docs/paper/README.md) ([PDF](docs/paper/main.pdf), [LaTeX](docs/paper/main.tex), [experiments](docs/paper/experiments/run_paper_benchmarks.m)); provides the repository-wide implementation synthesis, priority accounting, finite-precision proofs, 6-paper review, 9-codebase audit, and reproducible benchmarks (`CPython 3.15.3 / NumPy 2.5.5 / SciPy 1.18.1`, `MATLAB R2026b`, `GNU Octave 10.2.0`).
+- **Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)) (2026)**, *Non-Invariant Linear Constraints in LOBPCG* (SIAM SISC style, 15 pages) — mathematical analysis and 18-case benchmarks for general non-invariant linear constraints $Y^* B x = 0$ (currently maintained alongside active MATLAB development in [`lobpcg/blopex`](https://github.com/lobpcg/blopex)).
+
+Verified GitHub aliases (`@handle`) for paper authors and audited/surveyed codebase maintainers are documented inside each language directory's `README.md` and in [`agnostic/README.md`](agnostic/README.md).
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) before adding code, benchmarks, or PDFs.

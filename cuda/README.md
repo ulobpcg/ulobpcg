@@ -21,24 +21,26 @@ cuda/
 
 ### 1. MAGMA-Sparse (`icl-utk-edu/magma`)
 - **Repository**: [`icl-utk-edu/magma`](https://github.com/icl-utk-edu/magma) (MAGMA Sparse iterative solver component: `slobpcg`, `dlobpcg`, `clobpcg`, `zlobpcg`).
+- **Key Authors / Maintainers**: Hartwig Anzt ([`@hartwiganzt`](https://github.com/hartwiganzt)), Stanimire Tomov ([`@stomov`](https://github.com/stomov)), Mark Gates ([`@mgates3`](https://github.com/mgates3)), Jack Dongarra (org [`icl-utk-edu`](https://github.com/icl-utk-edu)).
 - **Key Publication**: H. Anzt, S. Tomov, & J. Dongarra, *Accelerating the LOBPCG Method on GPUs Using a Blocked Sparse Matrix Vector Product*, *Proc. HPC '15* (Society for Computer Simulation International, ISBN `978-1-51080-101-1`, 2015).
 - **Architecture**: Hybrid CPU/GPU LOBPCG pairing a custom blocked GPU SpMM (`BSpMV` / `SELL-P` / `CSR`) with sparse GPU preconditioners (Block-Jacobi, ILU) and MAGMA dense eigensolvers for the small $3m \times 3m$ Rayleigh--Ritz step.
 
 ### 2. NVIDIA AmgX (`NVIDIA/AMGX`)
 - **Repository**: [`NVIDIA/AMGX`](https://github.com/NVIDIA/AMGX)
+- **Key Contributors**: NVIDIA AmgX team (org [`NVIDIA`](https://github.com/NVIDIA); historical LOBPCG contributor Maxim Naumov — no verified active personal GitHub handle).
 - **Overview**: NVIDIA's multi-GPU algebraic multigrid and iterative solver library, historically exposing GPU-accelerated LOBPCG paired with AMG preconditioning for large sparse SPD systems.
 
 ### 3. NVIDIA `nvGRAPH` / RAPIDS `cuGraph`
-- **Repository**: [`rapidsai/cugraph`](https://github.com/rapidsai/cugraph) (successor to CUDA Toolkit's `nvGRAPH`).
+- **Repository**: [`rapidsai/cugraph`](https://github.com/rapidsai/cugraph) (successor to CUDA Toolkit's `nvGRAPH`; key engineering lead Alex Fender [`@afender`](https://github.com/afender)).
 - **Overview**: GPU-accelerated spectral graph partitioning and spectral clustering pipelines using LOBPCG for extreme eigenvectors of sparse graph Laplacians.
 
 ### 4. Two-Stage Mixed-Precision GPU LOBPCG (`MPLOBPCG` — Kressner, Ma, & Shao, 2023)
-- **Publication**: D. Kressner, Y. Ma, & M. Shao, *A Mixed Precision LOBPCG Algorithm*, *Numerical Algorithms* 94(4):1653–1671 (2023), DOI [`10.1007/s11075-023-01550-9`](https://doi.org/10.1007/s11075-023-01550-9) (`arXiv:2302.12528v1`).
+- **Publication**: D. Kressner (no verified personal GitHub handle), Y. Ma (no verified personal GitHub handle), & M. Shao ([`@myshao`](https://github.com/myshao)), *A Mixed Precision LOBPCG Algorithm*, *Numerical Algorithms* 94(4):1653–1671 (2023), DOI [`10.1007/s11075-023-01550-9`](https://doi.org/10.1007/s11075-023-01550-9) (`arXiv:2302.12528v1`).
 - **Overview**: CUDA/`cuSOLVER` GPU implementation for standard HPD eigenproblems ($B = I$) targeting FP64 accuracy ($\tau = 10^{-12}$) via FP32 complete Cholesky preconditioning, two-stage FP32$\to$FP64 refinement (Algorithm 3), and mixed-precision QR (Algorithm 2: FP32 Householder QR $\to$ FP64 preconditioning $\to$ FP64 CholeskyQR, trimming GPU QR cost by $25.7\%\text{--}34.5\%$ vs. `cuSOLVER` `DGEQRF` on Nvidia GTX 1080 and A30). Standalone repository not publicly released (also cataloged under [`../agnostic/`](../agnostic/README.md)).
 
 ### 5. Domain-Specific GPU LOBPCG Kernels
 - **ABINIT (CUDA / HIP / OpenMP-offload)** & **Octopus (CUDA / OpenCL / GPU)**: GPU-accelerated plane-wave and real-space DFT LOBPCG kernels (see [`../fortran/`](../fortran/README.md)).
-- **Kokkos GPU LOBPCG (Nvidia H100)** (Fattebert & Prokopenko, 2026, `arXiv:2612.13335v1`): Custom `FP32xFP32->FP64` Gram accumulation GEMMs + `bfloat16` multigrid V-cycles (see [`../cpp/`](../cpp/README.md)).
+- **Kokkos GPU LOBPCG (Nvidia H100)** (J.-L. Fattebert [`@jeanlucf22`](https://github.com/jeanlucf22) & A. Prokopenko [`@aprokop`](https://github.com/aprokop), 2026, `arXiv:2612.13335v1`): Custom `FP32xFP32->FP64` Gram accumulation GEMMs + `bfloat16` multigrid V-cycles (see [`../cpp/`](../cpp/README.md)).
 
 ## Comparative Assessment & Adoption Recommendations for `uLOBPCG`
 

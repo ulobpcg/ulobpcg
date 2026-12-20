@@ -4,7 +4,7 @@ Repository-wide manuscripts, architectural specifications, terminology standards
 
 ## Umbrella Manuscript (`docs/paper/`)
 
-- **[`paper/`](paper/README.md)** ([`paper/main.pdf`](paper/main.pdf), 41 pages; [`paper/main.tex`](paper/main.tex)): **Andrew V. Knyazev (2026)**, *Toward Efficient and Stable LOBPCG* (SIAM SISC style). Housed directly in top-level `docs/paper/` because it documents and compares the entire cross-language LOBPCG ecosystem represented in `ulobpcg/`—covering the seven post-2007 stabilization mechanisms in SciPy and `lobpcg.m`, six recent research papers, direct source-code audits of nine competing open-source implementations with per-codebase adoption recommendations, formal finite-precision proofs (Appendix A), reproducible benchmarks and matched-iterate histories ([`paper/experiments/`](paper/experiments/run_paper_benchmarks.m)), and source/SHA-256 provenance (Appendix B).
+- **[`paper/`](paper/README.md)** ([`paper/main.pdf`](paper/main.pdf), 41 pages; [`paper/main.tex`](paper/main.tex)): **Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)) (2026)**, *Toward Efficient and Stable LOBPCG* (SIAM SISC style). Housed directly in top-level `docs/paper/` because it documents and compares the entire cross-language LOBPCG ecosystem represented in `ulobpcg/`—covering the seven post-2007 stabilization mechanisms in SciPy and `lobpcg.m`, six recent research papers, direct source-code audits of nine competing open-source implementations with per-codebase adoption recommendations, formal finite-precision proofs (Appendix A), reproducible benchmarks and matched-iterate histories ([`paper/experiments/`](paper/experiments/run_paper_benchmarks.m)), and source/SHA-256 provenance (Appendix B).
 
 ## Planned & Active Architecture Documents
 

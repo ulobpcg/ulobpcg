@@ -19,6 +19,7 @@ rust/
 
 ### 1. `ndarray-linalg` (`ndarray_linalg::lobpcg`)
 - **Repository**: [`rust-ndarray/ndarray-linalg`](https://github.com/rust-ndarray/ndarray-linalg) (`src/lobpcg/`)
+- **Key Authors / Maintainers**: Lorenz Schmidt ([`@bytesnake`](https://github.com/bytesnake), primary author of `src/lobpcg/`), Toshiki Teramura ([`@termoshtt`](https://github.com/termoshtt), crate maintainer).
 - **API Documentation**: [`docs.rs/ndarray-linalg/latest/ndarray_linalg/lobpcg/`](https://docs.rs/ndarray-linalg/latest/ndarray_linalg/lobpcg/)
 - **Key Components**:
   - `lobpcg` solver function for large symmetric/Hermitian operators (`f32`, `f64`, `c32`, `c64` via `ndarray` + OpenBLAS/MKL/Netlib LAPACK bindings).

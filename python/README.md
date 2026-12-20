@@ -19,6 +19,7 @@ python/
 
 ### 1. SciPy (`scipy.sparse.linalg.lobpcg`)
 - **Repository**: [`scipy/scipy`](https://github.com/scipy/scipy/blob/main/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py)
+- **Key Authors / Maintainers**: Robert Cimrman ([`@rc`](https://github.com/rc), original SciPy port), Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg), 2019–2023 FP32 and stability overhauls), plus SciPy sparse/linalg maintainers Evgeni Burovski ([`@ev-br`](https://github.com/ev-br)), Jake Bowhay ([`@j-bowhay`](https://github.com/j-bowhay)), Warren Weckesser ([`@WarrenWeckesser`](https://github.com/WarrenWeckesser)).
 - **Audited Revision**: Commit [`769c3277`](https://github.com/scipy/scipy/commit/769c3277) (2026-09-19, lines 1–1109); benchmarked with **SciPy 1.18.1** (released 2026-08-21) + **NumPy 2.5.5** on **CPython 3.15.3**.
 - **Historical Milestones**:
   - SciPy 1.4.0 ([`5ded2b73`](https://github.com/scipy/scipy/commit/5ded2b73), [`9c026fb5`](https://github.com/scipy/scipy/commit/9c026fb5), [`0d6feff9`](https://github.com/scipy/scipy/commit/0d6feff9), [`c33dd0af`](https://github.com/scipy/scipy/commit/c33dd0af); Aug–Sep 2019, released 2019-12-16): native `float32` support and sticky explicit Gram switching.
@@ -30,22 +31,25 @@ python/
 
 ### 2. PyTorch (`torch.lobpcg`)
 - **Repository**: [`pytorch/pytorch`](https://github.com/pytorch/pytorch/blob/ff41e4ae/torch/_lobpcg.py) (audited at commit `ff41e4ae`, 2026-07-29, lines 14–1169).
+- **Primary Author**: Pearu Peterson ([`@pearu`](https://github.com/pearu), initial `torch/_lobpcg.py` commit 2020-03-11).
 - **Architecture**: Defaults to `method="ortho"` (Duersch et al. 2018 SVQB + Householder $P$) alongside `method="basic"`; supports batched GPU tensors, custom reverse-mode autograd through eigenspace sensitivities (lines 14–120), in-order hard locking, `tracker` callbacks, and Duersch's scale-invariant stopping criterion.
 - **Operator Cost / Iter**: **2 block $A$-calls** (`A @ S` width $\le 3m$ and `A @ X` width $m$, totaling $\le 4m$ vector apps, and analogously for $B$) — no $AX$/$BX$ reuse; omits $Y$, drop-$P$ restarts, and final exact RR.
 
 ### 3. CuPy (`cupyx.scipy.sparse.linalg.lobpcg`)
 - **Repository**: [`cupy/cupy`](https://github.com/cupy/cupy/blob/216394dc/cupyx/scipy/sparse/linalg/_lobpcg.py) (audited at commit `216394dc`, 2025-06-05, lines 136, 469–661).
+- **Primary Author / Maintainers**: [`@venkywonka`](https://github.com/venkywonka) (initial & primary port), Masayuki Takagi ([`@takagi`](https://github.com/takagi)), Kenichi Maehashi ([`@kmaehashi`](https://github.com/kmaehashi)).
 - **Architecture**: GPU port mirroring SciPy 1.4 era: 1 block $A$-call, 1 block $B$-call ($\le m$ vecs each), $W \perp_B X$, sticky explicit Gram on `float32`/$10^{-8}$, manual Cholesky RR via `linalg.inv`, single drop-$P$ retry before `ValueError`.
 - **Limitations**: Lacks SciPy 1.8–1.10 graceful exit, `restartControl`, best-iterate tracking, final exact RR (`# Future work`, lines 655–661), and uses `linalg.inv(VBV.T)` without complex conjugation at line 136.
 
 ### 4. JAX (`jax.experimental.sparse.linalg.lobpcg_standard`)
 - **Repository**: [`jax-ml/jax`](https://github.com/jax-ml/jax/blob/ee6cce56/jax/experimental/sparse/linalg.py) (audited at commit `ee6cce56`, 2026-05-07, lines 38–457).
+- **Primary Author / Maintainers**: Vladimir Feinberg ([`@vlad17`](https://github.com/vlad17), initial PR #3112), Jake VanderPlas ([`@jakevdp`](https://github.com/jakevdp)), Peter Hawkins ([`@hawkinsp`](https://github.com/hawkinsp)).
 - **Architecture**: Standard ($B = I$) largest-eigenvalue solver without preconditioning or constraints; static-shape XLA `lax.while_loop` with 2-pass CGS + 2-pass SVQB + column norm drop ($<0.99$) + QR for $P$; no locking.
 - **Operator Cost / Iter**: **2 block $A$-calls** (`A(XPR)` width $\le 3m$ and `A(X)` width $m$, totaling $\le 4m$ equivalent vector apps).
 
 ### 5. Standalone Research & Ecosystem Packages
-- **`antoine-levitt/LOBPCG`**: [`github.com/antoine-levitt/LOBPCG`](https://github.com/antoine-levitt/LOBPCG) — Reference research code exploring Hetmaniuk–Lehoucq and Duersch-style stability improvements (precursor to `LOBPCGEigensolver.jl`).
-- **`scikit-learn` + `PyAMG`**: `SpectralClustering` and `SpectralEmbedding` invoke `scipy.sparse.linalg.lobpcg` paired with algebraic multigrid preconditioners from [`pyamg/pyamg`](https://github.com/pyamg/pyamg) (`eigen_solver='amg'` / `'lobpcg'`).
+- **`antoine-levitt/LOBPCG`**: [`github.com/antoine-levitt/LOBPCG`](https://github.com/antoine-levitt/LOBPCG) — Antoine Levitt ([`@antoine-levitt`](https://github.com/antoine-levitt)); reference research code exploring Hetmaniuk–Lehoucq and Duersch-style stability improvements (precursor to `LOBPCGEigensolver.jl`).
+- **`scikit-learn` + `PyAMG`**: `SpectralClustering` and `SpectralEmbedding` invoke `scipy.sparse.linalg.lobpcg` paired with algebraic multigrid preconditioners from [`pyamg/pyamg`](https://github.com/pyamg/pyamg) (maintainers Luke Olson [`@lukeolson`](https://github.com/lukeolson), Jacob Schroder [`@jbschroder`](https://github.com/jbschroder)).
 - **Quantum Chemistry / DFT**: `GPAW` and `PySCF` use block-iterative subspace eigensolvers (LOBPCG / Davidson) for large Kohn--Sham Hamiltonians.
 
 ## Comparative Assessment & Adoption Recommendations for `uLOBPCG`

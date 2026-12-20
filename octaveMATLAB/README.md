@@ -19,6 +19,7 @@ octaveMATLAB/
 
 ### 1. BLOPEX `lobpcg.m` (Revisions 4.13–4.19, MATLAB & GNU Octave)
 - **Repository**: [`lobpcg/blopex`](https://github.com/lobpcg/blopex) (`blopex_tools/matlab/lobpcg/lobpcg.m`)
+- **Primary Author / Maintainer**: Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg))
 - **Key Commits & Dates**:
   - Rev. 4.13 (dated 2011-10-16, archived 2019-06-10, [`6563c5c`](https://github.com/lobpcg/blopex/commit/6563c5cb0353a4fa671061e1cba7f79aadcf6fcc)): $W_{\mathcal{I}} \perp_B X$ projection, non-sticky `explicitGramFlag` (credited to Garrett Moran), `condestG` moving-average monitor.
   - 2019-06-11 ([`6083b1b`](https://github.com/lobpcg/blopex/commit/6083b1b8c75b646b3ad7e5b26d635176a2cf144f)): One-time steepest-descent restart dropping $P_{\mathcal{I}}$ on linearly dependent directions.
@@ -35,10 +36,11 @@ octaveMATLAB/
 
 ### 2. BLOPEX MATLAB MEX Interface (`blopex_matlab`)
 - **Repository**: [`lobpcg/blopex`](https://github.com/lobpcg/blopex) (`blopex_matlab/`)
+- **Authors**: Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)), Merico E. Argentati, Ilya Lashuk, Evgueni E. Ovtchinnikov ([`@evgueni-ovtchinnikov`](https://github.com/evgueni-ovtchinnikov)).
 - **Overview**: Historical MEX gateway binding MATLAB to the 2007 BLOPEX C library (`blopex_abstract/krylov/lobpcg.c`). Retained for historical provenance; superseded for pure MATLAB/Octave workflows by `lobpcg.m` Revision 4.19.
 
 ### 3. Zhou & Neymeyr (2026) Single-Vector Augmented Eigensolvers (`LOPCGa` / `TPCGa`)
-- **Reference**: M. Zhou & K. Neymeyr, *Toward Genuine Efficiency and Cluster Robustness of Preconditioned CG-like Eigensolvers*, *Numer. Linear Algebra Appl.* 33(2):e70078 (2026), DOI [`10.1002/nla.70078`](https://doi.org/10.1002/nla.70078) (`arXiv:2601.04429v1`).
+- **Reference**: M. Zhou & K. Neymeyr (University of Rostock; no verified public personal GitHub handles), *Toward Genuine Efficiency and Cluster Robustness of Preconditioned CG-like Eigensolvers*, *Numer. Linear Algebra Appl.* 33(2):e70078 (2026), DOI [`10.1002/nla.70078`](https://doi.org/10.1002/nla.70078) (`arXiv:2601.04429v1`).
 - **Overview**: MATLAB-benchmarked single-vector ($m = 1$) generalized eigensolvers mitigating staircase delays on clustered spectra under weak incomplete-Cholesky preconditioners via temporal augmentation with either a distant iterate $a$ (`LOPCGa`, Alg. 2.3) or the historical minimum-residual iterate $\check{x}$ after residual peaks (`TPCGa`, Alg. 4.2). Confirmed empirically that `lobpcg.m`'s `condestG`-triggered drop-$p$ restart escaped the `boneS01` stall where unstabilized and full-orthogonalized LOPCG stalled.
 
 ## Comparative Assessment & Adoption Recommendations for `uLOBPCG`
