@@ -1,0 +1,12 @@
+# Local reference PDFs (local archival only; not synced to GitHub)
+local_pdfs/
+
+# Temporary LaTeX / BibTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz

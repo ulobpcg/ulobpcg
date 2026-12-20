@@ -1,0 +1,296 @@
+\section{Reproducible Experiments}
+\label{sec:experiments}
+
+All experiments below were executed via the archived reproduction driver \code{paper/\allowbreak experiments/\allowbreak run\_paper\_benchmarks.m}, which invokes the deterministic benchmark drivers in \code{blopex\_tools/matlab/lobpcg/benchmarks/} on the audited post-\code{5edda1d} working-tree snapshot and writes all raw per-repeat timings, matched-iterate residual histories, accuracy metrics, and full SHA-256 source checksums to \code{paper/\allowbreak experiments/\allowbreak paper\_benchmark\_results.json}. Complete hardware, operating-system, BLAS/LAPACK, Python~3.15.3 / NumPy~2.5.5 / SciPy~1.18.1, source-digest, RNG seed, and timing-protocol specifications—including the unequal BLAS thread settings across runtimes (MATLAB Intel MKL at \code{maxNumCompThreads = 8}; GNU Octave OpenBLAS \code{MAX\_THREADS = 24}; SciPy subprocess runner at \code{OPENBLAS\_NUM\_THREADS = 1})—are tabulated in \cref{tab:repro-env} (\cref{app:repro}). All timing tables report repeated-run spreads (median together with $[\min, \max]$) rather than isolated single executions.
+
+\subsection{Attainable accuracy and matched-iterate residual separation}
+\label{sec:exp-accuracy}
+
+The driver \code{benchmark\_lobpcg\_attainable\_accuracy.m} tests uniform \code{double} and uniform \code{single} execution of \code{lobpcg.m} Revision~4.19 on two 7-point 3-D Dirichlet Laplacians with closed-form eigenvalues and eigenvectors: an anisotropic $49 \times 50 \times 51$ grid ($n = 124{,}950$, distinct smallest eigenvalues) and an isotropic $50 \times 50 \times 50$ cube ($n = 125{,}000$, containing multiplicities $1, 3, 3, 3, 1, 6, 2$ among the lowest $m = 19$ modes). Throughout \cref{sec:exp-accuracy,sec:exp-3d}, eigenvector accuracy is measured by the one-sided root-mean-square Frobenius subspace error
+\begin{equation}
+\label{eq:subspace-err}
+e_{\mathrm{sub}}(X, Q_{\mathrm{ref}}) := m^{-1/2}\norm{X - Q_{\mathrm{ref}}(Q_{\mathrm{ref}}^* X)}_F,
+\end{equation}
+where $Q_{\mathrm{ref}} \in \R^{n \times d_{\mathrm{ref}}}$ is an orthonormal basis for the complete exact eigenspace containing all eigenvalues $\lambda \le \lambda_m + 100\,\varepsilon_{\mathrm{mach,d}}\max(1, |\lambda_m|)$. Specifically, $d_{\mathrm{ref}} = m$ on all distinct-boundary cases ($49 \times 50 \times 51$ for $m \in \{4, 19\}$ and $50^3$ for $m = 4$), whereas $d_{\mathrm{ref}} = 20$ on the isotropic $50^3$ cube at $m = 19$ because $\lambda_{19} = \lambda_{20}$ is a double eigenvalue split by requesting $m = 19$ vectors; measuring orthogonal leakage out of the full 20-dimensional reference eigenspace avoids dependence on an arbitrary basis rotation inside the degenerate eigenspace.
+
+Setting $\tau = 0$ forces the solver to execute the full budget ($1{,}000$ unpreconditioned iterations; $400$ \mic{}-preconditioned iterations) well past convergence. To quantify recursive-vs.-true residual drift \emph{at the same iterate} rather than conflating an earlier loop iterate with the postprocessed final iterate, \code{run\_paper\_benchmarks.m} instruments a read-only copy of \code{lobpcg.m} (verified bit-for-bit identical in output vectors and eigenvalues to \code{lobpcg.m}) to evaluate both the recursive norm $\max_j \norm{\widehat{r}_j^{(i)}}_2$ and the exact \code{double}-precision true residual $\max_j \norm{A x_j^{(i)} - \lambda_j^{(i)} x_j^{(i)}}_2$ at every iteration $i$. \Cref{tab:attainable-acc} reports the minimum recursive residual at $i_{\min}$, the \emph{matched-iterate} true residual at that exact same $i_{\min}$, and the final postprocessed true residual, while \cref{fig:residual-gap} plots both complete iteration histories on $49 \times 50 \times 51, m = 4$ with \mic{}.
+
+\begin{table}[tbp]
+\centering
+\caption{Attainable accuracy and matched-iterate residual gap of \code{lobpcg.m} Rev.~4.19 (audited post-\code{5edda1d} snapshot in \cref{tab:repro-env}, MATLAB~R2026b) at $\tau = 0$ on 3-D Dirichlet Laplacians ($1{,}000$ unpreconditioned or $400$ \mic{} iterations). ``Min Rec.\ ($i_{\min}$)'' is $\min_i \max_j\norm{\widehat{r}_j^{(i)}}_2$; ``True @ $i_{\min}$'' is the exact true residual evaluated at that \emph{same} iterate $i_{\min}$; ``Postproc.\ True'' is the exact residual after final Rayleigh--Ritz at $i_{\mathrm{end}}$. Subspace error $e_{\mathrm{sub}}$ uses~\eqref{eq:subspace-err} with $d_{\mathrm{ref}} = 20$ for $50^3, m = 19$ and $d_{\mathrm{ref}} = m$ otherwise.}
+\label{tab:attainable-acc}
+\scriptsize
+\setlength{\tabcolsep}{2.0pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}c l l c c c c c c@{}}
+\toprule
+$m$ & Prec. & Type & Rel.\ $\Delta\lambda$ & $e_{\mathrm{sub}}$ & Min Rec.\ ($i_{\min}$) & True @ $i_{\min}$ & Post.\ True & $\norm{X^*X-I}_F$ \\
+\midrule
+\multicolumn{9}{@{}l}{\emph{Anisotropic grid $49 \times 50 \times 51$ ($n = 124{,}950$, distinct smallest eigenvalues, $d_{\mathrm{ref}} = m$)}} \\
+4  & \code{double} & Unprec & $5.98\times 10^{-16}$ & $4.05\times 10^{-15}$ & $1.57\times 10^{-17}$ (992)  & $2.12\times 10^{-14}$ & $2.12\times 10^{-14}$ & $1.04\times 10^{-15}$ \\
+4  & \code{double} & \mic{} & $1.05\times 10^{-15}$ & $2.47\times 10^{-15}$ & $1.66\times 10^{-17}$ (347)  & $1.24\times 10^{-14}$ & $1.31\times 10^{-14}$ & $1.21\times 10^{-15}$ \\
+4  & \code{single} & Unprec & $1.86\times 10^{-7}$  & $2.26\times 10^{-6}$  & $6.61\times 10^{-9}$  (346)  & $5.10\times 10^{-6}$  & $1.21\times 10^{-5}$  & $9.42\times 10^{-7}$  \\
+4  & \code{single} & \mic{} & $7.01\times 10^{-7}$  & $1.21\times 10^{-6}$  & $6.38\times 10^{-9}$  (111)  & $3.04\times 10^{-6}$  & $5.82\times 10^{-6}$  & $6.87\times 10^{-7}$  \\
+\addlinespace[2pt]
+19 & \code{double} & Unprec & $1.53\times 10^{-15}$ & $1.28\times 10^{-12}$ & $6.61\times 10^{-14}$ (1000) & $4.70\times 10^{-13}$ & $4.70\times 10^{-13}$ & $5.36\times 10^{-15}$ \\
+19 & \code{double} & \mic{} & $6.22\times 10^{-16}$ & $3.23\times 10^{-15}$ & $9.43\times 10^{-17}$ (379)  & $2.11\times 10^{-14}$ & $2.13\times 10^{-14}$ & $4.09\times 10^{-15}$ \\
+19 & \code{single} & Unprec$^\dagger$ & $6.70\times 10^{-7}$ & $1.21\times 10^{-3}$ & $7.22\times 10^{-6}$ (997) & $1.96\times 10^{-5}$ & $1.96\times 10^{-5}$ & $2.08\times 10^{-6}$ \\
+19 & \code{single} & \mic{} & $1.18\times 10^{-6}$  & $1.74\times 10^{-6}$  & $9.28\times 10^{-8}$  (171)  & $6.66\times 10^{-6}$  & $1.01\times 10^{-5}$  & $2.20\times 10^{-6}$  \\
+\addlinespace[3pt]
+\multicolumn{9}{@{}l}{\emph{Isotropic cube $50 \times 50 \times 50$ ($n = 125{,}000$, multiplicities up to $6$; $d_{\mathrm{ref}} = 4$ for $m=4$, $d_{\mathrm{ref}} = 20$ for $m=19$)}} \\
+4  & \code{double} & Unprec & $3.05\times 10^{-16}$ & $4.22\times 10^{-15}$ & $1.22\times 10^{-17}$ (655)  & $1.59\times 10^{-14}$ & $2.27\times 10^{-14}$ & $6.78\times 10^{-16}$ \\
+4  & \code{double} & \mic{} & $4.58\times 10^{-16}$ & $2.27\times 10^{-15}$ & $1.41\times 10^{-17}$ (164)  & $6.74\times 10^{-15}$ & $1.10\times 10^{-14}$ & $7.74\times 10^{-16}$ \\
+4  & \code{single} & Unprec & $6.08\times 10^{-7}$  & $2.16\times 10^{-6}$  & $4.75\times 10^{-9}$  (329)  & $5.00\times 10^{-6}$  & $1.16\times 10^{-5}$  & $9.66\times 10^{-7}$  \\
+4  & \code{single} & \mic{} & $6.90\times 10^{-7}$  & $1.26\times 10^{-6}$  & $8.00\times 10^{-9}$  (124)  & $2.85\times 10^{-6}$  & $6.15\times 10^{-6}$  & $8.87\times 10^{-7}$  \\
+\addlinespace[2pt]
+19 & \code{double} & Unprec & $1.57\times 10^{-15}$ & $2.22\times 10^{-13}$ & $3.72\times 10^{-15}$ (947)  & $3.39\times 10^{-14}$ & $3.42\times 10^{-14}$ & $3.03\times 10^{-15}$ \\
+19 & \code{double} & \mic{} & $1.70\times 10^{-15}$ & $3.67\times 10^{-15}$ & $9.57\times 10^{-17}$ (399)  & $4.14\times 10^{-14}$ & $3.65\times 10^{-14}$ & $3.19\times 10^{-15}$ \\
+19 & \code{single} & Unprec$^\dagger$ & $9.36\times 10^{-7}$ & $1.23\times 10^{-5}$ & $2.02\times 10^{-6}$ (536) & $1.29\times 10^{-5}$ & $2.12\times 10^{-5}$ & $1.41\times 10^{-6}$ \\
+19 & \code{single} & \mic{} & $6.31\times 10^{-7}$  & $1.69\times 10^{-6}$  & $1.09\times 10^{-7}$  (392)  & $1.01\times 10^{-5}$  & $1.03\times 10^{-5}$  & $2.03\times 10^{-6}$  \\
+\bottomrule
+\end{tabular}%
+}
+\par\vspace{2pt}\footnotesize\raggedright
+$^\dagger$Issued \code{BLOPEX:lobpcg:DirectionNotFullRank} during late forced iterations; steepest-descent recovery preserved stability through iteration~1{,}000.
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  name=leftpanel,
+  width=0.49\textwidth,
+  height=4.7cm,
+  ymode=log,
+  xmin=0, xmax=400,
+  ymin=1e-18, ymax=1e1,
+  title={\footnotesize (a) \code{double} precision ($i_{\min} = 347$)},
+  title style={yshift=-4pt},
+  xlabel={Iteration $i$},
+  ylabel={Max residual 2-norm},
+  xlabel style={font=\scriptsize},
+  ylabel style={font=\scriptsize},
+  xtick={0,100,200,300,400},
+  ytick={1e-17,1e-14,1e-11,1e-8,1e-5,1e-2},
+  tick label style={font=\scriptsize},
+  grid=both,
+  grid style={dashed, gray!35},
+  legend style={at={(0.98,0.96)}, anchor=north east, font=\tiny, fill=white, fill opacity=0.85, draw=gray!50}
+]
+\addplot[color=siamred, line width=1.0pt] coordinates {
+  (0,2.438e+00) (4,3.700e-02) (8,2.035e-02) (12,4.996e-02) (16,2.533e-02) (20,6.976e-03)
+  (24,2.926e-03) (28,1.184e-03) (32,4.748e-04) (36,2.223e-04) (40,7.924e-05) (44,3.473e-05)
+  (48,1.278e-05) (52,4.377e-06) (56,1.981e-06) (60,6.773e-07) (70,6.962e-08) (80,7.169e-09)
+  (90,6.855e-10) (100,6.510e-11) (110,6.460e-12) (120,6.846e-13) (130,6.223e-14) (140,7.921e-15)
+  (150,6.963e-15) (160,7.142e-15) (170,7.262e-15) (180,7.438e-15) (190,7.593e-15) (200,7.759e-15)
+  (210,7.926e-15) (220,8.229e-15) (230,8.617e-15) (240,9.070e-15) (250,9.200e-15) (260,9.484e-15)
+  (270,9.711e-15) (280,1.013e-14) (290,1.031e-14) (300,1.046e-14) (310,1.084e-14) (320,1.141e-14)
+  (330,1.180e-14) (340,1.219e-14) (347,1.237e-14) (350,1.248e-14) (360,1.269e-14) (370,1.304e-14)
+  (380,1.317e-14) (390,1.318e-14) (400,1.322e-14)
+};
+\addplot[color=siamblue, line width=0.9pt, dashed] coordinates {
+  (0,2.438e+00) (4,3.700e-02) (8,2.035e-02) (12,4.996e-02) (16,2.533e-02) (20,6.976e-03)
+  (24,2.926e-03) (28,1.184e-03) (32,4.748e-04) (36,2.223e-04) (40,7.924e-05) (44,3.473e-05)
+  (48,1.278e-05) (52,4.377e-06) (56,1.981e-06) (60,6.773e-07) (70,6.962e-08) (80,7.169e-09)
+  (90,6.855e-10) (100,6.510e-11) (110,6.460e-12) (120,6.846e-13) (130,6.191e-14) (140,4.396e-15)
+  (150,2.117e-16) (160,2.813e-17) (170,4.328e-17) (180,3.769e-17) (190,2.932e-17) (200,3.404e-17)
+  (210,2.806e-17) (220,2.483e-17) (230,2.794e-17) (240,2.775e-17) (250,3.236e-17) (260,2.623e-17)
+  (270,3.248e-17) (280,3.448e-17) (290,3.936e-17) (300,2.473e-17) (310,2.339e-17) (320,2.754e-17)
+  (330,3.158e-17) (340,3.038e-17) (347,1.656e-17) (350,2.374e-17) (360,2.863e-17) (370,3.272e-17)
+  (380,3.226e-17) (390,2.345e-17) (400,2.850e-17)
+};
+\draw[siamgray, dotted, line width=0.8pt] (axis cs:347,1e-18) -- (axis cs:347,1e1);
+\addplot[only marks, mark=*, mark size=1.6pt, color=siamred] coordinates {(347,1.237e-14)};
+\addplot[only marks, mark=square*, mark size=1.5pt, color=siamblue] coordinates {(347,1.656e-17)};
+\legend{True $\max_j\norm{r_j^{\mathrm{true},(i)}}_2$, Rec.\ $\max_j\norm{\widehat{r}_j^{(i)}}_2$}
+\end{axis}
+\begin{axis}[
+  at={(leftpanel.east)},
+  anchor=west,
+  xshift=1.15cm,
+  width=0.49\textwidth,
+  height=4.7cm,
+  ymode=log,
+  xmin=0, xmax=400,
+  ymin=1e-9, ymax=1e1,
+  title={\footnotesize (b) \code{single} precision ($i_{\min} = 111$)},
+  title style={yshift=-4pt},
+  xlabel={Iteration $i$},
+  xlabel style={font=\scriptsize},
+  xtick={0,100,200,300,400},
+  ytick={1e-9,1e-7,1e-5,1e-3,1e-1,1e1},
+  tick label style={font=\scriptsize},
+  grid=both,
+  grid style={dashed, gray!35},
+  legend style={at={(0.98,0.96)}, anchor=north east, font=\tiny, fill=white, fill opacity=0.85, draw=gray!50}
+]
+\addplot[color=siamred, line width=1.0pt] coordinates {
+  (0,2.438e+00) (4,3.700e-02) (8,2.035e-02) (12,4.996e-02) (16,2.533e-02) (20,6.976e-03)
+  (24,2.926e-03) (28,1.184e-03) (32,4.749e-04) (36,2.225e-04) (40,7.919e-05) (44,3.326e-05)
+  (48,1.011e-05) (52,3.667e-06) (56,2.638e-06) (60,2.551e-06) (70,2.655e-06) (80,2.764e-06)
+  (90,2.860e-06) (100,2.947e-06) (110,3.030e-06) (111,3.044e-06) (120,3.125e-06) (130,3.230e-06)
+  (140,3.332e-06) (150,3.404e-06) (160,3.501e-06) (170,3.611e-06) (180,3.690e-06) (190,3.702e-06)
+  (200,3.818e-06) (210,3.897e-06) (220,3.954e-06) (230,4.084e-06) (240,4.236e-06) (250,4.323e-06)
+  (260,4.390e-06) (270,4.477e-06) (280,4.601e-06) (290,4.791e-06) (300,4.774e-06) (310,4.836e-06)
+  (320,4.953e-06) (330,5.091e-06) (340,5.144e-06) (350,5.191e-06) (360,5.252e-06) (370,5.432e-06)
+  (380,5.494e-06) (390,5.618e-06) (400,5.795e-06)
+};
+\addplot[color=siamblue, line width=0.9pt, dashed] coordinates {
+  (0,2.438e+00) (4,3.700e-02) (8,2.035e-02) (12,4.996e-02) (16,2.533e-02) (20,6.976e-03)
+  (24,2.926e-03) (28,1.184e-03) (32,4.749e-04) (36,2.225e-04) (40,7.916e-05) (44,3.318e-05)
+  (48,9.827e-06) (52,2.748e-06) (56,8.680e-07) (60,2.102e-07) (70,1.424e-08) (80,1.858e-08)
+  (90,1.122e-08) (100,1.296e-08) (110,9.426e-09) (111,6.383e-09) (120,1.273e-08) (130,2.265e-08)
+  (140,1.111e-08) (150,1.069e-08) (160,1.846e-08) (170,1.421e-08) (180,2.000e-08) (190,1.230e-08)
+  (200,9.998e-09) (210,1.206e-08) (220,2.098e-08) (230,1.309e-08) (240,2.224e-08) (250,1.274e-08)
+  (260,9.336e-09) (270,1.744e-08) (280,1.117e-08) (290,1.063e-08) (300,1.303e-08) (310,1.787e-08)
+  (320,8.962e-09) (330,1.295e-08) (340,1.070e-08) (350,1.250e-08) (360,1.941e-08) (370,2.222e-08)
+  (380,1.692e-08) (390,9.862e-09) (400,1.267e-08)
+};
+\draw[siamgray, dotted, line width=0.8pt] (axis cs:111,1e-9) -- (axis cs:111,1e1);
+\addplot[only marks, mark=*, mark size=1.6pt, color=siamred] coordinates {(111,3.044e-06)};
+\addplot[only marks, mark=square*, mark size=1.5pt, color=siamblue] coordinates {(111,6.383e-09)};
+\legend{True $\max_j\norm{r_j^{\mathrm{true},(i)}}_2$, Rec.\ $\max_j\norm{\widehat{r}_j^{(i)}}_2$}
+\end{axis}
+\end{tikzpicture}
+\caption{Matched-iterate recursive versus true residual histories for \mic{}-preconditioned \code{lobpcg.m} Rev.~4.19 ($49 \times 50 \times 51, m = 4, \tau = 0$, 400~iterations, data in \code{paper\_benchmark\_results.json}) in (a)~\code{double} and (b)~\code{single} precision. Vertical dotted lines mark $i_{\min}$: at that exact same iterate, the true residual exceeds the recursive residual by $747\times$ in \code{double} ($1.24\times 10^{-14}$ vs.\ $1.66\times 10^{-17}$) and $477\times$ in \code{single} ($3.04\times 10^{-6}$ vs.\ $6.38\times 10^{-9}$), while the true residual reaches its floor earlier ($6.96\times 10^{-15}$ at $i = 150$ in \code{double}; $2.55\times 10^{-6}$ at $i = 60$ in \code{single}) and drifts gently upward thereafter.}
+\label{fig:residual-gap}
+\end{figure}
+
+Three empirical observations stand out in \cref{tab:attainable-acc} and \cref{fig:residual-gap}:
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+\item \emph{Sustained uniform \code{single} stability}: All eight \code{single}-precision solves completed 400--1{,}000 forced iterations without breakdown or NaN/Inf, achieving $1.9 \times 10^{-7}\text{--}1.2 \times 10^{-6}$ relative eigenvalue accuracy and $6.9 \times 10^{-7}\text{--}2.2 \times 10^{-6}$ orthogonality using standard \code{single}-precision BLAS. GNU Octave~10.2.0 reference baselines at commit \code{5edda1d}~\cite{BLOPEX5edda1d} reproduce the same accuracy levels ($2.4 \times 10^{-7}\text{--}4.8 \times 10^{-7}$ relative eigenvalue error and $5.4 \times 10^{-7}\text{--}5.6 \times 10^{-7}$ orthogonality on $49 \times 50 \times 51, m = 4$).
+\item \emph{Matched-iterate recursive versus true residual separation}: Evaluating both norms at the \emph{same} iterate $i_{\min}$ confirms that recursive residuals plunge two to three orders of magnitude below the true residual floor once drift dominates ($1.66 \times 10^{-17}$ vs.\ $1.24 \times 10^{-14}$ at $i_{\min} = 347$ in \code{double} \mic{}; $6.38 \times 10^{-9}$ vs.\ $3.04 \times 10^{-6}$ at $i_{\min} = 111$ in \code{single} \mic{}), empirically validating \cref{rem:residual-floor} (\cref{app:analysis}). Moreover, \cref{fig:residual-gap} shows that $i_{\min}$ does not even coincide with the minimum true residual ($i = 150$ in \code{double}, $i = 60$ in \code{single}), while the final postprocessed residual remains within $1.0\times\text{--}2.4\times$ of the true residual at $i_{\min}$ across all 16 cases.
+\item \emph{Steepest-descent recovery on forced unpreconditioned \code{single} runs}: On the two unpreconditioned $m = 19$ \code{single} cases, late-stage search directions triggered \code{DirectionNotFullRank}; dropping $P$ preserved orthogonality ($\le 2.1 \times 10^{-6}$) and eigenvalue accuracy ($\le 9.4 \times 10^{-7}$) across all $1{,}000$ iterations.
+\end{enumerate}
+
+\subsection{3-D Dirichlet Laplacian performance and truthful postprocessing}
+\label{sec:exp-3d}
+
+The driver \code{benchmark\_lobpcg\_3d.m} solves the same four 3-D Laplacian configurations in \code{double} precision to residual tolerance $\tau = 10^{-8}$ (unpreconditioned limit $2{,}000$; \mic{} limit $400$), reporting valid speedups only when both solvers satisfy \code{failureFlag == 0} and the accuracy gate $10^{-6}$. \Cref{tab:3d-perf} reports median and $[\min, \max]$ wall-clock times over 3 complete in-session repeats archived in \code{paper\_benchmark\_results.json}.
+
+\begin{table}[tbp]
+\centering
+\caption{3-D Dirichlet Laplacian benchmark (\code{benchmark\_lobpcg\_3d.m}, $\tau = 10^{-8}$, MATLAB~R2026b at \code{maxNumCompThreads = 8}, 3 in-session repeats archived in \code{paper\_benchmark\_results.json}; timings shown as median $[\min, \max]$).}
+\label{tab:3d-perf}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}c l r c c c c c@{}}
+\toprule
+$m$ & Solver & Iters & Flag & Time (s), med $[\min,\max]$ & Speedup & Max $\Delta\lambda$ & True Res. \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{Anisotropic grid $49 \times 50 \times 51$ ($n = 124{,}950$, $d_{\mathrm{ref}} = m$)}} \\
+4  & Unprec & 421 & 0 & 23.03 $[22.70,\, 23.09]$   & 1.00$\times$                & $3.68\times 10^{-16}$ & $9.64\times 10^{-9}$ \\
+4  & \mic{} &  79 & 0 &  4.92 $[4.86,\, 4.94]$     & 4.66$\times$ $[4.62, 4.76]$ & $9.71\times 10^{-17}$ & $8.12\times 10^{-9}$ \\
+19 & Unprec & 998 & 0 & 110.92 $[110.71,\, 111.41]$ & 1.00$\times$                & $5.83\times 10^{-16}$ & $9.77\times 10^{-9}$ \\
+19 & \mic{} & 164 & 0 &  22.92 $[22.89,\, 22.96]$   & 4.84$\times$ $[4.84, 4.85]$ & $3.89\times 10^{-16}$ & $9.57\times 10^{-9}$ \\
+\addlinespace[3pt]
+\multicolumn{8}{@{}l}{\emph{Isotropic cube $50 \times 50 \times 50$ ($n = 125{,}000$; $d_{\mathrm{ref}} = 4$ for $m=4$, $d_{\mathrm{ref}} = 20$ for $m=19$)}} \\
+4  & Unprec & 307 & 1$^\dagger$ & 17.15 $[17.07,\, 17.22]$ & --- & $5.79\times 10^{-16}$ & $1.17\times 10^{-8}$ \\
+4  & \mic{} &  52 & 1$^\dagger$ &  3.19 $[3.18,\, 3.35]$   & (5.35$\times$)$^\dagger$ & $5.55\times 10^{-16}$ & $2.15\times 10^{-8}$ \\
+19 & Unprec & 578 & 1$^\dagger$ & 79.14 $[78.63,\, 79.52]$ & --- & $9.85\times 10^{-16}$ & $1.96\times 10^{-8}$ \\
+19 & \mic{} &  96 & 1$^\dagger$ & 17.60 $[17.59,\, 17.62]$ & (4.50$\times$)$^\dagger$ & $2.18\times 10^{-15}$ & $4.70\times 10^{-8}$ \\
+\bottomrule
+\end{tabular}
+\par\vspace{2pt}\footnotesize\raggedright
+$^\dagger$On the degenerate $50^3$ cube, all recursive residuals fell below $\tau = 10^{-8}$ inside the loop, but final exact Rayleigh--Ritz postprocessing exposed true residual norms of $1.17\times 10^{-8}\text{--}4.70\times 10^{-8}$ on soft-locked modes; \code{lobpcg.m} Rev.~4.19 therefore truthfully sets \code{failureFlag = 1}, invalidating the gated speedup (raw wall-time ratios shown in parentheses; $[\min,\max]$ ratios are $[5.14, 5.39]\times$ for $m=4$ and $[4.47, 4.51]\times$ for $m=19$).
+\end{table}
+
+Two findings in \cref{tab:3d-perf} merit highlighting. First, on the anisotropic $49 \times 50 \times 51$ grid, \mic{} preconditioning (setup $0.004\text{--}0.006$\,s) reduces iterations by $5.33\times$ ($m = 4$) and $6.09\times$ ($m = 19$), yielding gated median wall-clock speedups of $4.66\times$ and $4.84\times$ with all eigenvalue errors below $6 \times 10^{-16}$, subspace errors~\eqref{eq:subspace-err} $\le 1.43 \times 10^{-7}$, and orthogonality errors $\le 4.48 \times 10^{-15}$. Second, the degenerate $50^3$ cases provide a concrete empirical illustration of truthful postprocessing: because soft locking froze converged vectors before recursive drift was removed, final exact Rayleigh--Ritz postprocessing (\cref{alg:modern-lobpcg}, line~16) detected true residual norms of $1.17 \times 10^{-8}\text{--}4.70 \times 10^{-8}$ slightly above $\tau = 10^{-8}$ (even though eigenvalue errors remained $\le 2.18 \times 10^{-15}$ and subspace errors remained $\le 1.03 \times 10^{-7}$), and Revision~4.19 truthfully reported \code{failureFlag = 1} where earlier versions without postprocessing silently reported \code{failureFlag = 0}. Across these uncontended repeats, wall-clock spread stayed below $1.7\%$ on all unpreconditioned solves and below $5.3\%$ on all \mic{} solves.
+
+\subsection{Head-to-head solver comparison: \code{MikotaPair} and \code{Sakurai}}
+\label{sec:exp-solvers}
+
+The driver \code{benchmark\_lobpcg\_solvers.m} compares MATLAB \code{lobpcg.m} Rev.~4.19 (sparse and matrix-free, MKL 8 threads), Python's \code{scipy.sparse.\allowbreak linalg.lobpcg} (v1.18.1 with NumPy~2.5.5 on CPython~3.15.3~\cite{SciPy769c3277}, invoked with \code{OPENBLAS\_\allowbreak NUM\_\allowbreak THREADS = 1}), MATLAB \code{eigs}, and dense \code{eig} across three benchmark families adopted from the SciPy test suite (also cross-checked in GNU Octave~10.2.0):
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+\item \emph{\code{MikotaPair} ($n \in \{128, 256, 512, 1024, 2048\}, m = 10$)}: Generalized tridiagonal mass--spring pencil $K x = \lambda M x$ with exact integer eigenvalues $\lambda_j = j^2$ ($j = 1,\dots,n$), solved in \code{double} precision to $\tau = 10^{-4}$ using an \emph{FP32-computed tridiagonal Cholesky factor applied with FP64 triangular solves}: MATLAB computes the bidiagonal Cholesky factor of $K$ in \code{single} precision, stores it as a \code{double} sparse matrix, and executes \code{double} triangular solves (\code{L' \textbackslash{} (L \textbackslash{} double(x))}), while SciPy computes \code{cholesky\_banded} in \code{float32} and \code{cho\_solve\_banded} promotes the factor to \code{float64} (LAPACK \code{dpbtrs}, verified directly via \code{get\_lapack\_funcs}) when given a \code{float64} right-hand side. A companion check below verifies genuine FP32 triangular solves (\code{spbtrs} and \code{single}-precision bidiagonal substitution) on the same pencils.
+\item \emph{\code{Sakurai} direct ($n = 50, m = 3$)}: Unpreconditioned ill-conditioned \emph{standard} SPD pentadiagonal matrix $S$ ($B = I$, exact $\kappa_2(S) = 1.11 \times 10^6$), solved to $\tau = 10^{-9}$ (limit $5{,}000$).
+\item \emph{\code{Sakurai} inverse ($n \in \{500, 1000\}, m = 3$)}: Largest eigenvalues of the standard SPD inverse $S^{-1}$ ($B = I$) applied via \emph{sparse/banded Cholesky solves} (\code{chol} in MATLAB; \code{cholesky\_banded}/\code{cho\_solve\_banded} in SciPy), testing whether solvers satisfy the relative-eigenvalue accuracy gate ($2.78 \times 10^{-7}$ for $n = 500$; $2.22 \times 10^{-6}$ for $n = 1000$) within an 8-iteration \lobpcg{} budget.
+\end{enumerate}
+
+\Cref{tab:solvers} and \cref{fig:solvers} summarize 1 discarded warm-up pass followed by 5 timed in-session repeats archived in \code{paper\_benchmark\_results.json}.
+
+\begin{table}[tbp]
+\centering
+\caption{Head-to-head solver comparison (\code{benchmark\_lobpcg\_solvers.m}, MATLAB~R2026b MKL 8~threads and SciPy~1.18.1 / NumPy~2.5.5 / CPython~3.15.3 with \code{OPENBLAS\_NUM\_THREADS = 1}, 1 warm-up + 5 timed in-session repeats archived in \code{paper\_benchmark\_results.json}; times in ms as median $[\min, \max]$). ``Flag'' is the solver convergence flag ($0$ = converged to $\tau$, $1$ = residual tolerance not met within budget/fallback); ``Gate'' indicates whether the relative eigenvalue error meets the benchmark accuracy gate.}
+\label{tab:solvers}
+\scriptsize
+\setlength{\tabcolsep}{1.8pt}
+\begin{tabular}{@{}l r l r c c c c@{}}
+\toprule
+Problem & $n$ & Solver & Iters & Flag & Time (ms), med $[\min,\max]$ & Max Rel.\ $\Delta\lambda$ & Gate \\
+\midrule
+\code{MikotaPair} & 512  & \code{lobpcg.m} (sp., FP32 fac.) & 12 & 0 & 10.09 $[8.65,\, 26.67]$ & $1.49\times 10^{-12}$ & Pass \\
+\code{MikotaPair} & 512  & \code{lobpcg.m} (mf., FP32 fac.) & 12 & 0 & 11.11 $[8.89,\, 12.43]$ & $1.49\times 10^{-12}$ & Pass \\
+\code{MikotaPair} & 512  & SciPy \code{lobpcg} (FP32 fac.)  & 12 & 0 &  6.76 $[6.53,\, 9.04]$  & $1.46\times 10^{-12}$ & Pass \\
+\code{MikotaPair} & 512  & MATLAB \code{eigs}               & --- & 0 &  1.72 $[1.52,\, 1.72]$  & $1.53\times 10^{-13}$ & Pass \\
+\code{MikotaPair} & 512  & Dense \code{eig}                 & --- & 0 &  8.21 $[7.99,\, 16.04]$ & $7.11\times 10^{-13}$ & Pass \\
+\addlinespace[2pt]
+\code{MikotaPair} & 2048 & \code{lobpcg.m} (sp., FP32 fac.) & 16 & 0 & 29.26 $[26.02,\, 30.15]$ & $4.06\times 10^{-12}$ & Pass \\
+\code{MikotaPair} & 2048 & \code{lobpcg.m} (mf., FP32 fac.) & 16 & 0 & 28.81 $[25.91,\, 35.69]$ & $3.92\times 10^{-12}$ & Pass \\
+\code{MikotaPair} & 2048 & SciPy \code{lobpcg} (FP32 fac.)  & 15 & 0 & 16.16 $[15.44,\, 20.27]$ & $9.59\times 10^{-13}$ & Pass \\
+\code{MikotaPair} & 2048 & MATLAB \code{eigs}               & --- & 0 &  2.67 $[2.46,\, 3.57]$   & $7.83\times 10^{-13}$ & Pass \\
+\addlinespace[2pt]
+\code{Sakurai} (dir.) & 50 & \code{lobpcg.m} (sparse)    & 622 & 0 & 170.87 $[157.28,\, 181.73]$ & $2.29\times 10^{-12}$ & Pass \\
+\code{Sakurai} (dir.) & 50 & \code{lobpcg.m} (mat-free)  & 622 & 0 & 168.02 $[163.14,\, 202.87]$ & $2.29\times 10^{-12}$ & Pass \\
+\code{Sakurai} (dir.) & 50 & SciPy \code{lobpcg}         & 675 & 0 & 130.06 $[127.16,\, 151.33]$ & $8.88\times 10^{-13}$ & Pass \\
+\code{Sakurai} (dir.) & 50 & MATLAB \code{eigs}          & --- & 0 &  28.88 $[25.02,\, 38.96]$   & $3.24\times 10^{-11}$ & Pass \\
+\code{Sakurai} (dir.) & 50 & Dense \code{eig}            & --- & 0 &   0.08 $[0.07,\, 0.12]$     & $7.58\times 10^{-11}$ & Pass \\
+\addlinespace[2pt]
+\code{Sakurai} (inv.) & 500  & \code{lobpcg.m}      & 8   & \textbf{1} &  4.11 $[3.67,\, 9.01]$   & $6.32\times 10^{-9}$  & Pass \\
+\code{Sakurai} (inv.) & 500  & SciPy \code{lobpcg}  & 8   & \textbf{1} &  3.78 $[3.36,\, 4.09]$   & $1.71\times 10^{-8}$  & Pass \\
+\code{Sakurai} (inv.) & 500  & MATLAB \code{eigs}   & --- & 0          &  1.42 $[0.90,\, 5.77]$   & $6.32\times 10^{-9}$  & Pass \\
+\code{Sakurai} (inv.) & 500  & Dense \code{eig}     & --- & 0          &  7.02 $[6.64,\, 29.54]$  & $4.00\times 10^{-7}$  & \textbf{Fail} \\
+\addlinespace[2pt]
+\code{Sakurai} (inv.) & 1000 & \code{lobpcg.m}      & 8   & \textbf{1} &  6.36 $[5.47,\, 13.23]$  & $1.26\times 10^{-7}$  & Pass \\
+\code{Sakurai} (inv.) & 1000 & SciPy \code{lobpcg}  & 6   & \textbf{1} &  4.10 $[3.93,\, 4.36]$   & $1.18\times 10^{-7}$  & Pass \\
+\code{Sakurai} (inv.) & 1000 & MATLAB \code{eigs}   & --- & 0          &  1.59 $[1.30,\, 2.76]$   & $1.26\times 10^{-7}$  & Pass \\
+\code{Sakurai} (inv.) & 1000 & Dense \code{eig}     & --- & 0          & 36.53 $[32.16,\, 37.18]$ & $2.67\times 10^{-6}$  & \textbf{Fail} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.92\textwidth,
+  height=4.5cm,
+  xmode=log,
+  ymode=log,
+  log basis x=2,
+  xlabel={Matrix order $n$ (\code{MikotaPair}, $m = 10$, FP32-computed Cholesky factor with FP64 solves)},
+  ylabel={Median runtime (ms)},
+  xlabel style={font=\footnotesize},
+  ylabel style={font=\footnotesize},
+  xtick={128,256,512,1024,2048},
+  xticklabels={128,256,512,1024,2048},
+  tick label style={font=\scriptsize},
+  grid=both,
+  grid style={dashed, gray!35},
+  legend style={at={(0.5,1.04)}, anchor=south, legend columns=4, font=\scriptsize, draw=none, /tikz/every even column/.append style={column sep=6pt}}
+]
+\addplot[color=siamblue, mark=square*, line width=1pt] coordinates {
+  (128, 7.86) (256, 8.08) (512, 10.09) (1024, 15.38) (2048, 29.26)
+};
+\addplot[color=siamteal, mark=triangle*, line width=1pt] coordinates {
+  (128, 7.17) (256, 7.94) (512, 11.11) (1024, 15.98) (2048, 28.81)
+};
+\addplot[color=siamamber, mark=o, line width=1pt] coordinates {
+  (128, 5.38) (256, 6.06) (512, 6.76) (1024, 9.01) (2048, 16.16)
+};
+\addplot[color=siamred, mark=diamond*, line width=1pt, dashed] coordinates {
+  (128, 1.08) (256, 1.61) (512, 1.72) (1024, 2.27) (2048, 2.67)
+};
+\legend{\code{lobpcg.m} (sparse), \code{lobpcg.m} (mat-free), SciPy \code{lobpcg}, MATLAB \code{eigs}}
+\end{axis}
+\end{tikzpicture}
+\caption{Post-warmup median wall-clock scaling on \code{MikotaPair} ($n = 128\text{--}2048$, $m = 10$, 5 in-session repeats archived in \code{paper\_benchmark\_results.json}). On 1-D tridiagonal pencils where sparse direct solves are $O(n)$, shift-invert \code{eigs} is fastest, while both \code{lobpcg.m} and SciPy \code{lobpcg} scale linearly in $n$ using the FP32-computed Cholesky preconditioner.}
+\label{fig:solvers}
+\end{figure}
+
+Three points are directly supported by \cref{tab:solvers} and \cref{fig:solvers}:
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+\item \emph{Cross-implementation consistency and genuine-FP32 companion check}: Across all five \code{MikotaPair} orders ($n = 128\text{--}2048$), MATLAB \code{lobpcg.m} and SciPy~1.18.1 \code{lobpcg} take virtually identical iteration counts (13, 13, 12, 12, 16 vs.\ 13, 13, 12, 12, 15) and attain $8.9 \times 10^{-13}\text{--}4.1 \times 10^{-12}$ relative eigenvalue error using the FP32-computed Cholesky factor with FP64 solves. In our companion verification with \emph{genuine FP32 triangular solves} (single-precision bidiagonal forward/backward substitution in MATLAB; LAPACK \code{spbtrs} via \code{cho\_solve\_banded((f32, False), x.astype(np.float32)).astype(np.float64)} in SciPy), iteration counts remained identical ($12$ at $n = 512$ and $16$ at $n = 2048$ in MATLAB; $12$ and $15$ in SciPy) with comparable $O(10^{-12})$ accuracy ($1.49 \times 10^{-12}$ and $8.28 \times 10^{-13}$ in MATLAB; $1.45 \times 10^{-12}$ and $3.65 \times 10^{-12}$ in SciPy).
+\item \emph{Runtime comparison on 1-D banded problems}: Once cold startup is removed via warm-up, MATLAB's shift-invert \code{eigs} is fastest on 1-D tridiagonal \code{MikotaPair} ($2.67$\,ms vs.\ $16.16$\,ms for SciPy and $28.81\text{--}29.26$\,ms for \code{lobpcg.m} at $n = 2048$), because exact tridiagonal factorization costs $O(n)$ with zero fill-in. \lobpcg{}'s computational advantage lies in higher-dimensional sparse or matrix-free problems (\cref{sec:exp-3d}) where exact shift-invert factorization incurs severe fill-in and approximate preconditioning is required. At $n = 2048$, SciPy completes in $16.16$\,ms versus $28.81\text{--}29.26$\,ms for \code{lobpcg.m} under the runtime and thread settings of \cref{tab:repro-env}; isolating the source of this gap across MATLAB sparse solves and SciPy's banded \code{dpbtrs} calls would require dedicated profiling.
+\item \emph{Accuracy versus residual-convergence flags under ill-conditioning (\code{Sakurai})}: On direct standard \code{Sakurai} ($n = 50, \kappa_2(S) = 1.11 \times 10^6$), both \code{lobpcg.m} (622 iterations) and SciPy~1.18.1 (675 iterations) converge (\code{flag = 0}) and reach $8.9 \times 10^{-13}\text{--}2.3 \times 10^{-12}$ relative error—roughly one order of magnitude tighter than \code{eigs} ($3.2 \times 10^{-11}$) and dense \code{eig} ($7.6 \times 10^{-11}$). On inverse \code{Sakurai} ($n = 500, 1000$, using sparse/banded Cholesky solves), dense \code{eig} fails the accuracy gate ($4.00 \times 10^{-7}$ and $2.67 \times 10^{-6}$), whereas \code{eigs} converges (\code{flag = 0}) and passes the accuracy gate. Both \lobpcg{} implementations also satisfy the separate relative-eigenvalue accuracy gate ($6.32 \times 10^{-9}\text{--}1.71 \times 10^{-8}$ at $n = 500$; $1.18 \times 10^{-7}\text{--}1.26 \times 10^{-7}$ at $n = 1000$), while truthfully returning \code{flag = 1} because the 8-iteration cap (and SciPy's early exit at iteration~6 for $n = 1000$) ends before the residual tolerance is met. GNU Octave~10.2.0 reproduces the exact same pass/fail gates and \code{lobpcg} iteration counts on \code{MikotaPair} and inverse \code{Sakurai}.
+\end{enumerate}

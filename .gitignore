@@ -1,0 +1,82 @@
+# =============================================================================
+# uLOBPCG multi-language .gitignore
+# =============================================================================
+
+# Local-only copyrighted publisher PDFs (never push to GitHub)
+**/pdfs/local_pdfs/
+local_pdfs/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# MATLAB / GNU Octave
+*.asv
+*.m~
+*.mex*
+octave-workspace
+octave-core
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# C / C++ / CUDA / Fortran
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.mod
+*.smod
+*.pdb
+*.ilk
+CMakeCache.txt
+CMakeFiles/
+cmake-build-*/
+
+# Julia
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+Manifest.toml
+
+# Rust
+target/
+
+# Java
+*.class
+*.jar
+*.war
+.gradle/
+
+# LaTeX / BibTeX temporary build files
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.nav
+*.out
+*.snm
+*.synctex.gz
+*.toc
+*.vrb

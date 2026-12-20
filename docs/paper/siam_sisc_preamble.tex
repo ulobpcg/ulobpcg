@@ -1,0 +1,242 @@
+% ============================================================================
+% SIAM SISC-compatible typography and macros (standalone TeX Live build)
+% ============================================================================
+% To submit directly using SIAM's proprietary macro package (siamart251216.cls),
+% replace \documentclass[10pt,twoside]{article} and \input{siam_sisc_preamble}
+% in main.tex with \documentclass[review,onefignum,onetabnum]{siamart251216}
+% (keeping only the domain-specific math macros and pgfplots/booktabs packages)
+% and switch \bibliographystyle{siam} to \bibliographystyle{siamplain}.
+% ============================================================================
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+
+% Official SIAM SISC text block geometry: 5.125in x 8.25in centered on Letter
+\usepackage[
+  letterpaper,
+  textwidth=5.125in,
+  textheight=8.25in,
+  centering,
+  headheight=13pt,
+  headsep=18pt,
+  footskip=24pt
+]{geometry}
+
+% Core mathematics
+\usepackage{amsmath,amssymb,amsfonts,amsthm,mathtools}
+\usepackage{bm}
+
+% Tables, lists, floats, captions
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=sc,labelsep=period]{caption}
+\usepackage{subcaption}
+
+% Relax float placement so algorithms/tables stay in their own sections
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.78}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+\emergencystretch=1.5em
+
+% Algorithms (SIAM-style ruled algorithmicx)
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\algrenewcommand\algorithmicrequire{\textbf{Input:}}
+\algrenewcommand\algorithmicensure{\textbf{Output:}}
+\algrenewcommand\algorithmiccomment[1]{\hfill{\footnotesize\textcolor{siamgray}{$\triangleright$ #1}}}
+\numberwithin{algorithm}{section}
+\numberwithin{equation}{section}
+\numberwithin{figure}{section}
+\numberwithin{table}{section}
+
+% Vector graphics and plots
+\usepackage{xcolor}
+\definecolor{siamblue}{RGB}{0,51,102}
+\definecolor{siamred}{RGB}{166,28,48}
+\definecolor{siamteal}{RGB}{0,115,119}
+\definecolor{siamamber}{RGB}{184,115,0}
+\definecolor{siamgray}{RGB}{90,98,106}
+\definecolor{siamlight}{RGB}{242,245,249}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Section formatting matching SIAM SISC house style
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\bfseries\normalsize}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.5ex plus 0.4ex minus 0.2ex}{0.9ex plus 0.2ex}
+\titleformat{\subsection}{\normalfont\bfseries\normalsize}{\thesubsection.}{0.45em}{}
+\titlespacing*{\subsection}{0pt}{1.2ex plus 0.3ex minus 0.2ex}{0.6ex plus 0.15ex}
+\titleformat{\subsubsection}[runin]{\normalfont\itshape\normalsize}{\thesubsubsection.}{0.4em}{}[.]
+\titlespacing*{\subsubsection}{0pt}{0.9ex plus 0.2ex}{0.6em}
+
+% Running headers matching SIAM SISC
+\usepackage{fancyhdr}
+\makeatletter
+\newcommand{\@shorttitle}{}
+\newcommand{\@shortauthor}{}
+\newcommand{\headers}[2]{\gdef\@shorttitle{#1}\gdef\@shortauthor{#2}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\footnotesize\thepage}
+\fancyhead[CE]{\footnotesize\scshape\MakeUppercase{\@shortauthor}}
+\fancyhead[CO]{\footnotesize\scshape\MakeUppercase{\@shorttitle}}
+\fancyhead[RO]{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \fancyfoot[C]{\footnotesize\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+\makeatother
+
+% Title, author, abstract, keywords, MSC codes (SIAM SISC layout)
+\newcommand{\email}[1]{\href{mailto:#1}{\texttt{#1}}}
+\newcommand{\funding}[1]{\thanks{#1}}
+
+\makeatletter
+\renewcommand{\maketitle}{%
+  \thispagestyle{plain}%
+  \begingroup
+    \renewcommand{\thefootnote}{\@arabic\c@footnote}%
+    \def\@makefnmark{\rlap{\@textsuperscript{\normalfont\@thefnmark}}}%
+    \long\def\@makefntext##1{\parindent 1em\noindent\hb@xt@1.8em{\hss\@textsuperscript{\normalfont\@thefnmark}}##1}%
+    \begin{center}%
+      {\large\bfseries \@title\par}%
+      \vskip 1.1em%
+      {\normalsize\scshape \@author\par}%
+    \end{center}%
+    \@thanks
+  \endgroup
+  \setcounter{footnote}{0}%
+  \vskip 1.0em%
+}
+
+\renewenvironment{abstract}{%
+  \list{}{%
+    \leftmargin=0.35in
+    \rightmargin=0.35in
+    \listparindent=1em
+    \parsep=0pt
+  }%
+  \item\relax\small\textbf{Abstract.}\ \ignorespaces
+}{\endlist\vskip 0.4em}
+
+\newenvironment{keywords}{%
+  \list{}{%
+    \leftmargin=0.35in
+    \rightmargin=0.35in
+    \parsep=0pt
+  }%
+  \item\relax\small\textbf{Key words.}\ \ignorespaces
+}{\endlist\vskip 0.25em}
+
+\newenvironment{MSCcodes}{%
+  \list{}{%
+    \leftmargin=0.35in
+    \rightmargin=0.35in
+    \parsep=0pt
+  }%
+  \item\relax\small\textbf{MSC codes.}\ \ignorespaces
+}{\endlist\vskip 1.0em}
+\makeatother
+
+% Hyperlinks and cleveref (must load hyperref before cleveref)
+\usepackage{xurl}
+\usepackage[
+  colorlinks=true,
+  linkcolor=siamblue,
+  citecolor=siamblue,
+  urlcolor=siamblue,
+  bookmarksopen=true,
+  pdfstartview=FitH
+]{hyperref}
+\makeatletter
+\providecommand{\theHALG@line}{}
+\renewcommand{\theHALG@line}{\thealgorithm.\arabic{ALG@line}}
+\makeatother
+\usepackage[capitalize,nameinlink,noabbrev]{cleveref}
+
+% SIAM-style theorem environments
+\newtheoremstyle{siamthm}%
+  {6pt plus 2pt minus 1pt}%
+  {6pt plus 2pt minus 1pt}%
+  {\itshape}%
+  {}%
+  {\scshape}%
+  {.}%
+  {0.5em}%
+  {\thmname{#1}\thmnumber{ #2}\thmnote{ \normalfont(#3)}}
+
+\newtheoremstyle{siamrem}%
+  {6pt plus 2pt minus 1pt}%
+  {6pt plus 2pt minus 1pt}%
+  {\normalfont}%
+  {}%
+  {\itshape}%
+  {.}%
+  {0.5em}%
+  {\thmname{#1}\thmnumber{ #2}\thmnote{ (#3)}}
+
+\theoremstyle{siamthm}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{assumption}[theorem]{Assumption}
+
+\theoremstyle{siamrem}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+\crefname{algorithm}{Algorithm}{Algorithms}
+\crefname{proposition}{Proposition}{Propositions}
+\crefname{remark}{Remark}{Remarks}
+\crefname{assumption}{Assumption}{Assumptions}
+\crefname{appendix}{Appendix}{Appendices}
+\crefname{equation}{}{}
+
+% Domain-specific mathematical macros
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Span}{\operatorname{span}}
+\newcommand{\Range}{\operatorname{ran}}
+\newcommand{\Ker}{\operatorname{ker}}
+\newcommand{\Diag}{\operatorname{diag}}
+\newcommand{\Cond}{\operatorname{cond}}
+\newcommand{\Rank}{\operatorname{rank}}
+\newcommand{\Trace}{\operatorname{trace}}
+\newcommand{\Fl}{\operatorname{fl}}
+\newcommand{\Real}{\operatorname{Re}}
+\newcommand{\norm}[1]{\left\|#1\right\|}
+\newcommand{\snorm}[1]{\|#1\|}
+\newcommand{\ip}[2]{\langle #1, #2 \rangle}
+\newcommand{\subS}{\mathcal{S}}
+\newcommand{\subC}{\mathcal{C}}
+\newcommand{\epsd}{u_{\mathrm{d}}}
+\newcommand{\epss}{u_{\mathrm{s}}}
+\DeclareRobustCommand{\code}[1]{\ifmmode\text{\ttfamily #1}\else{\ttfamily #1}\fi}
+\newcommand{\lobpcg}{LOBPCG}
+\newcommand{\blopex}{BLOPEX}
+\newcommand{\lopcg}{LOPCG}
+\newcommand{\lopcga}{LOPCGa}
+\newcommand{\tpcg}{TPCG}
+\newcommand{\tpcga}{TPCGa}
+\newcommand{\pinvit}{PINVIT}
+\newcommand{\svqb}{SVQB}
+\newcommand{\cholqr}{CholeskyQR}
+\newcommand{\cholqrtwo}{CholeskyQR2}
+\newcommand{\dgks}{DGKS}
+\newcommand{\mic}{MIC(0)}

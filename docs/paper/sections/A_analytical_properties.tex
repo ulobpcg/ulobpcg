@@ -1,0 +1,185 @@
+\section{Analytical Properties}
+\label{app:analysis}
+
+This appendix establishes the two finite-precision perturbation properties referenced in \cref{sec:mechanisms}: conditional loss of positive definiteness in implicit Gram matrices under single-pass $B$-\cholqr{}, and exact 2-block and 3-block off-diagonal Gram drift identities under accumulated recursive operator drift. Deterministic algebraic identities and conditional finite-precision bounds are explicitly distinguished from empirical observations.
+
+\subsection{Implicit Gram definiteness and single-pass \texorpdfstring{$B$}{B}-\cholqr{} sensitivity}
+\label{app:analysis-gram}
+
+In \cref{alg:blopex-2007}, the exact $B$-Gram matrix of $S = [X,\, W_{\mathcal{I}},\, P_{\mathcal{I}}] \in \F^{n \times q}$ ($q = m + 2m_a$) is $G_B = S^* B S$, whereas the implicit assembly replaces the three diagonal blocks by identity matrices, yielding a symmetric perturbed matrix $\widehat{G}_B^{\mathrm{imp}} = G_B + E_B$.
+
+\begin{proposition}[Implicit Gram definiteness and single-pass $B$-\cholqr{} sensitivity]
+\label{prop:implicit-gram}
+Assume standard IEEE~754 floating-point arithmetic with unit roundoff $u$ (without overflow or underflow), and let $S = [X,\, W_{\mathcal{I}},\, P_{\mathcal{I}}] \in \F^{n \times q}$ ($q = m + 2m_a \le n$, $n \ge 2$) have full column rank so that $G_B = S^* B S \succ 0$ with smallest eigenvalue $\lambda_{\min}(G_B) > 0$. Let $\widehat{G}_B^{\mathrm{imp}} = G_B + E_B$ with $E_B = E_B^*$.
+\begin{enumerate}[label=\textup{(\alph*)},leftmargin=2.2em,itemsep=2pt]
+\item \emph{Weyl threshold and constructive tightness}: If $\norm{E_B}_2 < \lambda_{\min}(G_B)$, then $\widehat{G}_B^{\mathrm{imp}} \succ 0$. Conversely, for every $B = B^* \succ 0$ and $n \ge q \ge 2$, there exist full-column-rank bases $S \in \F^{n \times q}$ whose purely block-diagonal implicit error
+\begin{equation}
+\label{eq:EB-struct}
+E_B^{\mathrm{diag}} := \operatorname{blkdiag}\!\bigl(I_m - X^* B X,\; I_{m_a} - W_{\mathcal{I}}^* B W_{\mathcal{I}},\; I_{m_a} - P_{\mathcal{I}}^* B P_{\mathcal{I}}\bigr)
+\end{equation}
+satisfies $\norm{E_B^{\mathrm{diag}}}_2 = \lambda_{\min}(G_B)$ with $\widehat{G}_B^{\mathrm{imp}}$ singular, as well as bases satisfying $\norm{E_B^{\mathrm{diag}}}_2 > \lambda_{\min}(G_B)$ with $\widehat{G}_B^{\mathrm{imp}}$ strictly indefinite.
+\item \emph{Single-pass $B$-\cholqr{} scaling}: Let $W_{\mathcal{I}}^{\mathrm{raw}} \in \F^{n \times m_a}$ be the active preconditioned residual block prior to $B$-orthonormalization, and let $W_{\mathcal{I}} = \Fl(W_{\mathcal{I}}^{\mathrm{raw}} R_W^{-1})$ be the output of single-pass $B$-\cholqr{} (forming $M_W = \Fl((W_{\mathcal{I}}^{\mathrm{raw}})^* \Fl(B W_{\mathcal{I}}^{\mathrm{raw}}))$, Cholesky-factoring $M_W \approx R_W^* R_W$, and solving $W_{\mathcal{I}} R_W = W_{\mathcal{I}}^{\mathrm{raw}}$). Suppose that operator application satisfies $\norm{\Fl(B v) - B v}_2 \le c_B u \norm{B}_2 \norm{v}_2$ for all $v \in \F^n$, and that
+\begin{equation}
+\label{eq:cholqr-cond}
+c(n, m_a, c_B)\, u\, \kappa_2(B)\, \kappa_B(W_{\mathcal{I}}^{\mathrm{raw}})^2 < 1
+\end{equation}
+for a low-degree polynomial factor $c(n, m_a, c_B)$ depending on $n$, $m_a$, $c_B$, and BLAS accumulation order. Then the $B$-orthogonality defect of $W_{\mathcal{I}}$ satisfies
+\begin{equation}
+\label{eq:cholqr-defect}
+\norm{I_{m_a} - W_{\mathcal{I}}^* B W_{\mathcal{I}}}_2 = O\!\bigl(c(n, m_a, c_B)\, u\, \kappa_2(B)\, \kappa_B(W_{\mathcal{I}}^{\mathrm{raw}})^2\bigr),
+\end{equation}
+which reduces when $B = I$ to the standard quadratic \cholqr{} bound $O(c(n, m_a)\, u\, \kappa_2(W_{\mathcal{I}}^{\mathrm{raw}})^2)$. Consequently, when $\kappa_2(B)\, \kappa_B(W_{\mathcal{I}}^{\mathrm{raw}})^2$ approaches $\lambda_{\min}(G_B) / u$, the implicit block-diagonal error $\norm{E_B^{\mathrm{diag}}}_2$ can reach $\lambda_{\min}(G_B)$, making $\widehat{G}_B^{\mathrm{imp}}$ susceptible to Cholesky breakdown even while $S$ remains numerically full rank.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+For~(a), Weyl's perturbation theorem for Hermitian matrices gives $\lambda_{\min}(G_B + E_B) \ge \lambda_{\min}(G_B) - \norm{E_B}_2$, so $\norm{E_B}_2 < \lambda_{\min}(G_B)$ guarantees $\lambda_{\min}(\widehat{G}_B^{\mathrm{imp}}) > 0$. To prove tightness constructively for~\eqref{eq:EB-struct} without circular dependence on $\eta$, pick any $B$-orthonormal set $\{u_1, u_2, \dots, u_q\} \subset \F^n$ ($u_i^* B u_j = \delta_{ij}$), fix parameters $\eta \in (0, 1]$ and $0 \le \delta < \eta$, and define
+\[
+x_1 := \sqrt{\frac{2 + \eta + \delta}{2}}\, u_1 + \sqrt{\frac{\eta - \delta}{2}}\, u_2,
+\qquad
+w_1 := \sqrt{\frac{2 + \eta + \delta}{2}}\, u_1 - \sqrt{\frac{\eta - \delta}{2}}\, u_2.
+\]
+Direct calculation yields $x_1^* B x_1 = w_1^* B w_1 = 1 + \eta$ and $x_1^* B w_1 = 1 + \delta$. Place $x_1$ as the first column of $X$, $w_1$ as the first column of $W_{\mathcal{I}}$, and assign the remaining $q - 2$ $B$-orthonormal vectors $u_3, \dots, u_q$ to the remaining columns of $S = [X, W_{\mathcal{I}}, P_{\mathcal{I}}]$. Up to symmetric column permutation placing $[x_1, w_1]$ first,
+\[
+G_B = \begin{bmatrix} 1 + \eta & 1 + \delta \\ 1 + \delta & 1 + \eta \end{bmatrix} \oplus I_{q-2},
+\qquad
+\lambda_{\min}(G_B) = \min(\eta - \delta,\, 1) = \eta - \delta > 0.
+\]
+Replacing each diagonal block of $G_B$ by an identity matrix introduces the purely block-diagonal perturbation $E_B^{\mathrm{diag}} = \Diag(-\eta, -\eta) \oplus 0_{q-2}$ with $\norm{E_B^{\mathrm{diag}}}_2 = \eta$, leaving
+\[
+\widehat{G}_B^{\mathrm{imp}} = G_B + E_B^{\mathrm{diag}} = \begin{bmatrix} 1 & 1 + \delta \\ 1 + \delta & 1 \end{bmatrix} \oplus I_{q-2},
+\qquad
+\lambda_{\min}(\widehat{G}_B^{\mathrm{imp}}) = -\delta.
+\]
+Choosing $\delta = 0$ yields $\norm{E_B^{\mathrm{diag}}}_2 = \eta = \lambda_{\min}(G_B)$ and $\lambda_{\min}(\widehat{G}_B^{\mathrm{imp}}) = 0$ (singular); choosing $0 < \delta < \eta$ yields $\norm{E_B^{\mathrm{diag}}}_2 = \eta > \eta - \delta = \lambda_{\min}(G_B)$ and $\lambda_{\min}(\widehat{G}_B^{\mathrm{imp}}) = -\delta < 0$ (strictly indefinite).
+
+For~(b), write $V := W_{\mathcal{I}}^{\mathrm{raw}}$ and $Z := B^{1/2} V$, so that $V^* B V = Z^* Z$ and $\kappa_2(Z) = \kappa_B(V)$. Computing $\widehat{BV} = BV + \Delta_{BV}$ incurs $\norm{\Delta_{BV}}_2 \le c_B' u \norm{B}_2 \norm{V}_2$, and forming $M_W = \Fl(V^* \widehat{BV}) = Z^* Z + \Delta_M$ adds inner-product rounding bounded by $c_1(n, m_a) u \norm{V}_2 \norm{BV}_2 \le c_1(n, m_a) u \norm{B}_2 \norm{V}_2^2$. Since $\norm{B}_2 \norm{V}_2^2 = \norm{B}_2 \norm{B^{-1/2} Z}_2^2 \le \kappa_2(B) \norm{Z}_2^2$, the total perturbation satisfies
+\[
+\norm{\Delta_M}_2 \le c_2(n, m_a, c_B)\, u\, \kappa_2(B)\, \norm{Z}_2^2.
+\]
+Let $R_W$ be the computed Cholesky factor of $M_W$, which by standard backward stability of Cholesky factorization satisfies $R_W^* R_W = Z^* Z + \Delta_M + \Delta_{\mathrm{chol}}$ with $\norm{\Delta_{\mathrm{chol}}}_2 \le c_3(m_a) u \norm{Z}_2^2$. Multiplying on the left by $R_W^{-*}$ and on the right by $R_W^{-1}$ and using $\norm{R_W^{-1}}_2^2 \approx \sigma_{\min}(Z)^{-2}$ under~\eqref{eq:cholqr-cond} yields
+\begin{align*}
+\norm{I_{m_a} - R_W^{-*} (Z^* Z) R_W^{-1}}_2
+  &\le \norm{R_W^{-1}}_2^2 \norm{\Delta_M + \Delta_{\mathrm{chol}}}_2 \\
+  &= O\!\bigl(c(n, m_a, c_B)\, u\, \kappa_2(B)\, \kappa_2(Z)^2\bigr).
+\end{align*}
+Accounting for triangular-solve backward rounding $W_{\mathcal{I}} = V R_W^{-1} + \Delta_W$ with $\norm{B^{1/2} \Delta_W}_2 = O(m_a u \kappa_2(B)^{1/2} \kappa_2(Z))$ (dominated by the quadratic term since $\kappa_2(B)^{1/2} \kappa_2(Z) \ge 1$) produces~\eqref{eq:cholqr-defect}. When $B = I$, $\Delta_{BV} = 0$ and $\kappa_2(B) = 1$, recovering the standard quadratic \cholqr{} scaling $O(c(n, m_a) u \kappa_2(V)^2)$.
+\end{proof}
+
+\Cref{prop:implicit-gram} clarifies both the value and the boundary of explicit Gram assembly (\cref{sec:mechanisms}). Projecting $W_{\mathcal{I}}$ against $X$ via~\eqref{eq:w-orth-x} keeps $\lambda_{\min}(G_B)$ separated from zero on $[X, W_{\mathcal{I}}]$, while switching permanently to explicit diagonal blocks~\eqref{eq:explicit-gram} removes the \emph{implicit-identity approximation} $E_B^{\mathrm{diag}}$—including the fresh-block defect $I_{m_a} - W_{\mathcal{I}}^* B W_{\mathcal{I}}$, which is particularly large in \code{single} precision ($u = \epss \approx 6 \times 10^{-8}$) when $\kappa_B(W_{\mathcal{I}}^{\mathrm{raw}}) \sim 10^3$. Importantly, however, explicit Gram assembly does \emph{not} remove cached-product operator drift from the $(1,1)$ and $(3,3)$ diagonal blocks: when $B \neq I$, $\operatorname{sym}(X^* \widehat{BX})$ still differs from $X^* B X$ by $\operatorname{sym}(X^* E_{BX})$ and $\operatorname{sym}(P_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}})$ differs from $P_{\mathcal{I}}^* B P_{\mathcal{I}}$ by $\operatorname{sym}(P_{\mathcal{I}}^* E_{BP})$ (and analogously for $\widehat{G}_A^{\mathrm{exp}}$), until an operator refresh or final exact Rayleigh--Ritz step resets $E_{AX} = E_{BX} = 0$.
+
+\subsection{Off-diagonal Gram consistency under recursive operator drift}
+\label{app:analysis-drift}
+
+During iterations that reuse recursively updated products $\widehat{AX} = AX + E_{AX}$ and $\widehat{AP}_{\mathcal{I}} = AP_{\mathcal{I}} + E_{AP}$ while evaluating $AW_{\mathcal{I}}$ freshly ($E_{AW} = 0$), three Hermitian assemblies of $G_A$ on $S = [X,\, W_{\mathcal{I}},\, P_{\mathcal{I}}]$ arise: $G_A^{\mathrm{rec}}$ (used in \code{lobpcg.m}~\cite[lines~1046--1177]{BLOPEXf1c6afd} and \code{lobpcg.c}~\cite[line~1109]{BLOPEXLobpcgC}), the hybrid assembly $G_A^{\mathrm{mixed}}$, and $G_A^{\mathrm{scipy}}$ (used in SciPy~\cite[lines~834--870]{SciPy769c3277}, where block $(2,3)$ is formed as $\code{gramRAP} = W_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}}$ at line~853 rather than $(AW_{\mathcal{I}})^* P_{\mathcal{I}}$):
+\begin{align}
+\label{eq:GA-rec}
+G_A^{\mathrm{rec}} &=
+\begin{bmatrix}
+  \operatorname{sym}(X^* \widehat{AX}) & \widehat{AX}^* W_{\mathcal{I}} & \widehat{AX}^* P_{\mathcal{I}} \\
+  W_{\mathcal{I}}^* \widehat{AX} & \operatorname{sym}(W_{\mathcal{I}}^* AW_{\mathcal{I}}) & (AW_{\mathcal{I}})^* P_{\mathcal{I}} \\
+  P_{\mathcal{I}}^* \widehat{AX} & P_{\mathcal{I}}^* (AW_{\mathcal{I}}) & \operatorname{sym}(P_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}})
+\end{bmatrix}, \\
+\label{eq:GA-mixed}
+G_A^{\mathrm{mixed}} &=
+\begin{bmatrix}
+  \operatorname{sym}(X^* \widehat{AX}) & X^* (AW_{\mathcal{I}}) & \widehat{AX}^* P_{\mathcal{I}} \\
+  (AW_{\mathcal{I}})^* X & \operatorname{sym}(W_{\mathcal{I}}^* AW_{\mathcal{I}}) & (AW_{\mathcal{I}})^* P_{\mathcal{I}} \\
+  P_{\mathcal{I}}^* \widehat{AX} & P_{\mathcal{I}}^* (AW_{\mathcal{I}}) & \operatorname{sym}(P_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}})
+\end{bmatrix}, \\
+\label{eq:GA-scipy}
+G_A^{\mathrm{scipy}} &=
+\begin{bmatrix}
+  \operatorname{sym}(X^* \widehat{AX}) & X^* (AW_{\mathcal{I}}) & X^* \widehat{AP}_{\mathcal{I}} \\
+  (AW_{\mathcal{I}})^* X & \operatorname{sym}(W_{\mathcal{I}}^* AW_{\mathcal{I}}) & W_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}} \\
+  \widehat{AP}_{\mathcal{I}}^* X & \widehat{AP}_{\mathcal{I}}^* W_{\mathcal{I}} & \operatorname{sym}(P_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}})
+\end{bmatrix}.
+\end{align}
+
+\begin{proposition}[Exact Gram drift identities on 2-block and 3-block bases]
+\label{prop:gram-consistency}
+Let $A = A^*$, $B = B^* \succ 0$, and $S = [X,\, W_{\mathcal{I}},\, P_{\mathcal{I}}]$ with $X^* B X = I_m$. Suppose $AW_{\mathcal{I}}$ is exact ($E_{AW} = 0$), while $\widehat{AX} = AX + E_{AX}$ and $\widehat{AP}_{\mathcal{I}} = AP_{\mathcal{I}} + E_{AP}$. Define the exact Gram matrix $G_A := S^* A S$ and drift matrices $\Delta G_A^{\bullet} := G_A^{\bullet} - G_A$ for $\bullet \in \{\mathrm{rec}, \mathrm{mixed}, \mathrm{scipy}\}$.
+\begin{enumerate}[label=\textup{(\alph*)},leftmargin=2.2em,itemsep=2pt]
+\item \emph{Exact drift structure}: The three drift matrices are given explicitly by
+\begin{align*}
+\Delta G_A^{\mathrm{rec}} &=
+\begin{bmatrix}
+  \operatorname{sym}(X^* E_{AX}) & E_{AX}^* W_{\mathcal{I}} & E_{AX}^* P_{\mathcal{I}} \\
+  W_{\mathcal{I}}^* E_{AX} & 0 & 0 \\
+  P_{\mathcal{I}}^* E_{AX} & 0 & \operatorname{sym}(P_{\mathcal{I}}^* E_{AP})
+\end{bmatrix}, \\
+\Delta G_A^{\mathrm{mixed}} &=
+\begin{bmatrix}
+  \operatorname{sym}(X^* E_{AX}) & 0 & E_{AX}^* P_{\mathcal{I}} \\
+  0 & 0 & 0 \\
+  P_{\mathcal{I}}^* E_{AX} & 0 & \operatorname{sym}(P_{\mathcal{I}}^* E_{AP})
+\end{bmatrix}, \\
+\Delta G_A^{\mathrm{scipy}} &=
+\begin{bmatrix}
+  \operatorname{sym}(X^* E_{AX}) & 0 & X^* E_{AP} \\
+  0 & 0 & W_{\mathcal{I}}^* E_{AP} \\
+  E_{AP}^* X & E_{AP}^* W_{\mathcal{I}} & \operatorname{sym}(P_{\mathcal{I}}^* E_{AP})
+\end{bmatrix}.
+\end{align*}
+\item \emph{Two-block $[X, W_{\mathcal{I}}]$ behavior}: On the leading two-block subbasis $S_2 = [X, W_{\mathcal{I}}]$, let $W_{\mathcal{I}} u - X v = \delta$ with $0 < \norm{\delta}_B \ll 1$, $\norm{X v}_B = 1$, and normalized coefficient vector $c_2 = [-v;\, u]/\norm{\delta}_B$ ($\norm{S_2 c_2}_B = 1$). Then
+\begin{align}
+\label{eq:2blk-rec}
+c_2^* \Delta G_{A,2}^{\mathrm{rec}} c_2 &= -\frac{\Real(v^* X^* E_{AX} v) + 2\Real(v^* E_{AX}^* \delta)}{\norm{\delta}_B^2}, \\
+\label{eq:2blk-scipy}
+c_2^* \Delta G_{A,2}^{\mathrm{scipy}} c_2 &= +\frac{\Real(v^* X^* E_{AX} v)}{\norm{\delta}_B^2}.
+\end{align}
+Thus on a nearly dependent $[X, W_{\mathcal{I}}]$ pair, \emph{both} $G_A^{\mathrm{rec}}$ and $G_A^{\mathrm{scipy}}$ incur Rayleigh-quotient error of size $O(\norm{E_{AX}}_2 / \norm{\delta}_B^2)$ with opposite leading signs; the $\norm{\delta}_B^{-2}$ term cancels identically only for $\operatorname{sym}(S_2^* \widehat{AS}_2)$ (which places $\tfrac{1}{2} E_{AX}^* W_{\mathcal{I}}$ in the $(1,2)$ block).
+\item \emph{Three-block $[W_{\mathcal{I}}, P_{\mathcal{I}}]$ coupling and diagonal behavior}: Now suppose $P_{\mathcal{I}}$ and $W_{\mathcal{I}}$ are nearly linearly dependent: $P_{\mathcal{I}} z - W_{\mathcal{I}} u = \delta$ with $0 < \norm{\delta}_B \ll 1$ and $\norm{P_{\mathcal{I}} z}_B = O(1)$. Set $\tilde{c}_0 := [0;\, -u;\, z]/\norm{\delta}_B$ ($\norm{S \tilde{c}_0}_B = 1$) and $e_X := [v;\, 0;\, 0]$ ($\norm{X v}_B = 1$). Then the off-diagonal coupling perturbations satisfy
+\begin{align}
+\label{eq:3blk-rec}
+e_X^* \Delta G_A^{\mathrm{rec}} \tilde{c}_0 &= \frac{v^* E_{AX}^* (P_{\mathcal{I}} z - W_{\mathcal{I}} u)}{\norm{\delta}_B} = \frac{v^* E_{AX}^* \delta}{\norm{\delta}_B}, \\
+\label{eq:3blk-mixed}
+e_X^* \Delta G_A^{\mathrm{mixed}} \tilde{c}_0 &= \frac{v^* E_{AX}^* P_{\mathcal{I}} z}{\norm{\delta}_B}, \\
+\label{eq:3blk-scipy}
+e_X^* \Delta G_A^{\mathrm{scipy}} \tilde{c}_0 &= \frac{v^* X^* E_{AP} z}{\norm{\delta}_B},
+\end{align}
+while the diagonal Rayleigh-quotient perturbations along $\tilde{c}_0$ satisfy
+\begin{align}
+\label{eq:3blk-diag-rec}
+\tilde{c}_0^* \Delta G_A^{\mathrm{rec}} \tilde{c}_0 &= \tilde{c}_0^* \Delta G_A^{\mathrm{mixed}} \tilde{c}_0 = +\frac{\Real(z^* P_{\mathcal{I}}^* E_{AP} z)}{\norm{\delta}_B^2}, \\
+\label{eq:3blk-diag-scipy}
+\tilde{c}_0^* \Delta G_A^{\mathrm{scipy}} \tilde{c}_0 &= \frac{-\Real(z^* P_{\mathcal{I}}^* E_{AP} z) + 2\Real(\delta^* E_{AP} z)}{\norm{\delta}_B^2}.
+\end{align}
+In particular, $\bigl|e_X^* \Delta G_A^{\mathrm{rec}} \tilde{c}_0\bigr| \le \norm{B^{-1/2}}_2 \norm{v}_2 \norm{E_{AX}}_2$ is independent of $\norm{\delta}_B^{-1}$, whereas $G_A^{\mathrm{mixed}}$ fails to cancel $E_{AX}^* P_{\mathcal{I}} z$ against $E_{AX}^* W_{\mathcal{I}} u$, injecting an $O(\norm{E_{AX}}_2 / \norm{\delta}_B)$ off-diagonal perturbation even when $E_{AP} = 0$. Meanwhile, $G_A^{\mathrm{scipy}}$ removes $E_{AX}$ from the off-diagonal coupling at the expense of introducing $O(\norm{E_{AP}}_2 / \norm{\delta}_B)$, and reverses the leading sign of the $O(\norm{E_{AP}}_2 / \norm{\delta}_B^2)$ diagonal perturbation via its $(W_{\mathcal{I}}, P_{\mathcal{I}})$ block $W_{\mathcal{I}}^* E_{AP}$.
+\item \emph{Generalized $B$-Gram counterpart}: When $B \neq I$, $BW_{\mathcal{I}}$ is exact ($E_{BW} = 0$), and $\widehat{BX} = BX + E_{BX}$, $\widehat{BP}_{\mathcal{I}} = BP_{\mathcal{I}} + E_{BP}$, replacing $(A, E_{AX}, E_{AP})$ by $(B, E_{BX}, E_{BP})$ in~\eqref{eq:GA-rec}--\eqref{eq:3blk-diag-scipy} yields the exact Hermitianized drift matrices $\Delta G_B^{\mathrm{rec}}$, $\Delta G_B^{\mathrm{mixed}}$, and $\Delta G_B^{\mathrm{scipy}}$ (with SciPy's \code{gramRBP} $= W_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}}$~\cite[line~856]{SciPy769c3277} contributing $W_{\mathcal{I}}^* E_{BP}$ in block $(2,3)$ and $E_{BP}^* W_{\mathcal{I}}$ in $(3,2)$). Note that SciPy does not explicitly symmetrize \code{gramXBX} $= X^* \widehat{BX}$ or \code{gramPBP} $= P_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}}$~\cite[lines~842, 859]{SciPy769c3277}; because \code{scipy.linalg.eigh} reads the lower triangle by default (\code{lower=True}), its effective Hermitian $(1,1)$ and $(3,3)$ drift blocks mirror the lower triangles of $X^* E_{BX}$ and $P_{\mathcal{I}}^* E_{BP}$, coinciding with $\operatorname{sym}(\cdot)$ whenever those blocks are Hermitian.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Part~(a) follows by subtracting $G_A = S^* A S$ blockwise from~\eqref{eq:GA-rec}--\eqref{eq:GA-scipy} and using $A = A^*$, so that $(AW_{\mathcal{I}})^* X = W_{\mathcal{I}}^* A X$ and $(AW_{\mathcal{I}})^* P_{\mathcal{I}} = W_{\mathcal{I}}^* A P_{\mathcal{I}}$ carry zero drift, whereas $W_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}} - W_{\mathcal{I}}^* A P_{\mathcal{I}} = W_{\mathcal{I}}^* E_{AP}$ in~\eqref{eq:GA-scipy}.
+
+For~(b), substituting $W_{\mathcal{I}} u = X v + \delta$ into $c_2^* \Delta G_{A,2}^{\mathrm{rec}} c_2$ yields
+\begin{align*}
+\norm{\delta}_B^2\, c_2^* \Delta G_{A,2}^{\mathrm{rec}} c_2
+  &= v^* \operatorname{sym}(X^* E_{AX}) v - 2\Real\bigl(v^* E_{AX}^* W_{\mathcal{I}} u\bigr) \\
+  &= \Real(v^* X^* E_{AX} v) - 2\Real\bigl(v^* E_{AX}^* (X v + \delta)\bigr) \\
+  &= -\Real(v^* X^* E_{AX} v) - 2\Real(v^* E_{AX}^* \delta),
+\end{align*}
+proving~\eqref{eq:2blk-rec}. Since the $(1,2)$ block of $\Delta G_{A,2}^{\mathrm{scipy}}$ is zero, $\norm{\delta}_B^2\, c_2^* \Delta G_{A,2}^{\mathrm{scipy}} c_2 = \Real(v^* X^* E_{AX} v)$, proving~\eqref{eq:2blk-scipy}.
+
+For~(c), multiplying the top block row of each drift matrix in~(a) on the left by $v^*$ and on the right by $[0;\, -u;\, z]/\norm{\delta}_B$ yields~\eqref{eq:3blk-rec}--\eqref{eq:3blk-scipy}, and $\norm{\delta}_2 \le \norm{B^{-1/2}}_2 \norm{\delta}_B$ bounds~\eqref{eq:3blk-rec}. For the diagonal terms, $\Delta G_A^{\mathrm{rec}}$ and $\Delta G_A^{\mathrm{mixed}}$ vanish on blocks $(2,2)$, $(2,3)$, and $(3,2)$, giving~\eqref{eq:3blk-diag-rec} directly; for $\Delta G_A^{\mathrm{scipy}}$, substituting $W_{\mathcal{I}} u = P_{\mathcal{I}} z - \delta$ yields
+\begin{align*}
+\norm{\delta}_B^2\, \tilde{c}_0^* \Delta G_A^{\mathrm{scipy}} \tilde{c}_0
+  &= z^* \operatorname{sym}(P_{\mathcal{I}}^* E_{AP}) z - 2\Real\bigl(u^* W_{\mathcal{I}}^* E_{AP} z\bigr) \\
+  &= \Real(z^* P_{\mathcal{I}}^* E_{AP} z) - 2\Real\bigl((P_{\mathcal{I}} z - \delta)^* E_{AP} z\bigr) \\
+  &= -\Real(z^* P_{\mathcal{I}}^* E_{AP} z) + 2\Real(\delta^* E_{AP} z),
+\end{align*}
+proving~\eqref{eq:3blk-diag-scipy}. Part~(d) follows identically with $B$ replacing $A$.
+\end{proof}
+
+Restricting $(G_A^{\mathrm{mixed}}, G_B)$ to the $B$-orthonormal plane $\Span\{e_X, \tilde{c}_0\}$ (when $S\tilde{c}_0 \perp_B X v$) yields a $2 \times 2$ Hermitian matrix with off-diagonal perturbation $\beta := e_X^* \Delta G_A^{\mathrm{mixed}} \tilde{c}_0 = \Theta(\norm{E_{AX}}_2 / \norm{\delta}_B)$. When $|\beta|$ exceeds the exact Ritz values on that plane, eigenvalues split as $\approx \bar{\theta} \pm |\beta|$, producing a spurious negative Ritz value even for $A \succ 0$ and $E_{AP} = 0$—matching the instability observed empirically during \code{lobpcg.m} Revision~4.19 development~\cite[lines~1040--1046]{BLOPEXf1c6afd}. Retaining $G_A^{\mathrm{rec}}$ eliminates the $E_{AX}/\norm{\delta}_B$ coupling completely, while SciPy's $G_A^{\mathrm{scipy}}$ trades $E_{AX}$ for $E_{AP}$ in both the $(X, P_{\mathcal{I}})$ and $(W_{\mathcal{I}}, P_{\mathcal{I}})$ blocks.
+
+\subsection{Recursive versus true residual floors}
+\label{app:analysis-residual}
+
+\begin{remark}[Analytical scaling versus empirical residual floors]
+\label{rem:residual-floor}
+For an exact unit eigenvector $x_j$ ($B = I$) rounded to $\tilde{x}_j = \Fl(x_j) = x_j + \delta x_j$ with $\norm{\delta x_j}_2 = O(u)$, the true residual $r_j^{\mathrm{true}} = A \tilde{x}_j - \rho(\tilde{x}_j)\tilde{x}_j$ scales as $\norm{r_j^{\mathrm{true}}}_2 = O(u \norm{A}_2)$ in general, whereas the Rayleigh-quotient error scales as $|\rho(\tilde{x}_j) - \lambda_j| = O(\norm{r_j^{\mathrm{true}}}_2^2 / \operatorname{gap}_j) + O(u \norm{A}_2)$.
+
+Inside a recursive \lobpcg{} loop without operator refreshes, however, the recursively updated residual $\widehat{r}_j^{(i)} = \widehat{AX}_j^{(i)} - \lambda_j^{(i)} \widehat{BX}_j^{(i)}$ can empirically drop well below $u \norm{A}_2$—down to $O(u \lambda_j)$—because $\widehat{AX}$ and $\widehat{BX}$ are combined by the same Ritz coefficients $C$ while drift $E_{AX}$ accumulates silently. On the 3-D Dirichlet Laplacian of \cref{sec:exp-accuracy} ($\norm{A}_2 \approx 12$, $\lambda_1 \approx 0.0114$, ratio $\norm{A}_2 / \lambda_1 \approx 10^3$), evaluating both $\widehat{r}^{(i)}$ and the exact true residual $r^{\mathrm{true},(i)} = A x^{(i)} - \lambda^{(i)} x^{(i)}$ \emph{at the same iterate $i$} demonstrates this separation directly: on $49 \times 50 \times 51, m = 4$ with \mic{}, at $i_{\min} = 347$ in \code{double} precision the recursive norm is $1.66 \times 10^{-17}$ while the matched-iterate true residual norm is $1.24 \times 10^{-14}$ ($747\times$ larger), and at $i_{\min} = 111$ in \code{single} precision the recursive norm is $6.38 \times 10^{-9}$ while the matched-iterate true residual norm is $3.04 \times 10^{-6}$ ($477\times$ larger; see \cref{tab:attainable-acc} and \cref{fig:residual-gap}), underscoring the necessity of final exact Rayleigh--Ritz postprocessing (\cref{alg:modern-lobpcg}, line~16).
+\end{remark}

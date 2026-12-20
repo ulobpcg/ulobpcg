@@ -1,0 +1,209 @@
+\section{Production Implementation Mechanisms}
+\label{sec:mechanisms}
+
+This section reviews the baseline 2007 \blopex{} C algorithm and documents seven post-2007 stabilization mechanisms deployed in \code{scipy.sparse.linalg.lobpcg}~\cite[lines~1--1109]{SciPy769c3277} and \code{lobpcg.m} Revision~4.19 (commit \code{f1c6afd}~\cite{BLOPEXf1c6afd}, with post-\code{5edda1d} working-tree refinements—specifically capped \code{condestG}, implicit-\code{gramB} precision matching, \code{verbosityLevel} validation, and \code{check\_output\_size}—identified explicitly below and checksummed in \cref{tab:repro-env}), specifying literature priority and novelty for each mechanism. Line citations to \code{lobpcg.m} refer to the 1{,}564-line archived Rev.~4.19 snapshot (\cref{tab:repro-env}); where a feature entered after commit \code{f1c6afd}, that distinction is stated explicitly.
+
+\subsection{The 2007 BLOPEX baseline and observed failure modes}
+\label{sec:baseline-2007}
+
+Consider the generalized Hermitian eigenvalue problem~\eqref{eq:gevp} seeking the $m$ smallest eigenvalues $\lambda_1 \le \dots \le \lambda_m$ and associated $B$-orthonormal eigenvectors $X_* \in \F^{n \times m}$ ($X_*^* B X_* = I_m$), optionally deflated against an $(A,B)$-invariant subspace $\Span(Y)$ via $Y^* B X = 0$. To hold the cost to one block application each of $A$, $B$, and $T$ per iteration, \blopex{}~2007~\cite[Sect.~2.2, Alg.~2.2]{Knyazev2007BLOPEX} (\code{blopex\_abstract/krylov/lobpcg.c}~\cite[lines~898--1201]{BLOPEXLobpcgC}) maintains the iterates $X$, active preconditioned residuals $W_{\mathcal{I}}$, and active conjugate directions $P_{\mathcal{I}}$ alongside recursively updated operator products $\widehat{AX}, \widehat{BX}, \widehat{AP}_{\mathcal{I}}, \widehat{BP}_{\mathcal{I}}$.
+
+\begin{algorithm}[tbp]
+\caption{Baseline 2007 \blopex{} C algorithm~\cite[Sect.~2.2, Alg.~2.2]{Knyazev2007BLOPEX} (\code{lobpcg.c}~\cite[lines~898--1201]{BLOPEXLobpcgC})}
+\label{alg:blopex-2007}
+\begin{algorithmic}[1]
+\Require Operators $A, B, T$; initial guess $X^{(0)} \in \F^{n \times m}$; optional $(A,B)$-invariant deflation $Y$; tolerance $\tau$; limit $k_{\max}$.
+\Ensure Approximate smallest eigenpairs $(\Lambda, X)$.
+\State Orthonormalize $X^{(0)}$ ($B$-orthonormal, $Y^* B X^{(0)} = 0$); compute $AX, BX$; initial Rayleigh--Ritz gives $(\Lambda, X, \widehat{AX}, \widehat{BX})$; set $P = [\,]$, $\mathcal{I} = \{1,\dots,m\}$.
+\For{$i = 1, 2, \dots, k_{\max}$}
+  \State $R_{\mathcal{I}} \gets \widehat{AX}_{\mathcal{I}} - \widehat{BX}_{\mathcal{I}} \Lambda_{\mathcal{I}}$; update active mask $\mathcal{I} \gets \{j \in \mathcal{I} : \norm{r_j}_2 > \tau\}$; \textbf{if} $\mathcal{I} = \emptyset$ \textbf{break}.
+  \State $W_{\mathcal{I}} \gets T R_{\mathcal{I}}$; apply $Y$-deflation $W_{\mathcal{I}} \gets W_{\mathcal{I}} - Y (Y^* B Y)^{-1} (BY)^* W_{\mathcal{I}}$ (\code{lobpcg.c}~\cite[lines~717--754, 997--1010]{BLOPEXLobpcgC}; reduces to $W_{\mathcal{I}} - Y (BY)^* W_{\mathcal{I}}$ if $Y^* B Y = I$).
+  \State Compute $BW_{\mathcal{I}}$; single-pass $B$-\cholqr{}: $W_{\mathcal{I}}^* BW_{\mathcal{I}} = R_W^* R_W$, $W_{\mathcal{I}} \gets W_{\mathcal{I}} R_W^{-1}$, $BW_{\mathcal{I}} \gets BW_{\mathcal{I}} R_W^{-1}$.
+  \State Compute $AW_{\mathcal{I}} \gets A W_{\mathcal{I}}$.
+  \If{$i > 1$}
+    \State Single-pass $B$-\cholqr{} on $P_{\mathcal{I}}$: $P_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}} = R_P^* R_P$; update $P_{\mathcal{I}}, \widehat{AP}_{\mathcal{I}}, \widehat{BP}_{\mathcal{I}}$ by $R_P^{-1}$.
+    \State \Comment{If Cholesky on $P_{\mathcal{I}}$ fails, \code{lobpcg.c} sets \code{sizeP = 0}~\cite[lines~1062, 1080]{BLOPEXLobpcgC}.}
+  \EndIf
+  \State Assemble \emph{implicit-diagonal} Gram matrices on $S = [X, W_{\mathcal{I}}, P_{\mathcal{I}}]$:
+  \[
+    \widehat{G}_A^{\mathrm{imp}} =
+    \begin{bmatrix}
+      \Lambda & \widehat{AX}^* W_{\mathcal{I}} & \widehat{AX}^* P_{\mathcal{I}} \\
+      \cdot & W_{\mathcal{I}}^* AW_{\mathcal{I}} & (AW_{\mathcal{I}})^* P_{\mathcal{I}} \\
+      \cdot & \cdot & P_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}}
+    \end{bmatrix},\quad
+    \widehat{G}_B^{\mathrm{imp}} =
+    \begin{bmatrix}
+      I_m & \widehat{BX}^* W_{\mathcal{I}} & \widehat{BX}^* P_{\mathcal{I}} \\
+      \cdot & I_{m_a} & (BW_{\mathcal{I}})^* P_{\mathcal{I}} \\
+      \cdot & \cdot & I_{m_a}
+    \end{bmatrix}.
+  \]
+  \State Solve $\widehat{G}_A^{\mathrm{imp}} C = \widehat{G}_B^{\mathrm{imp}} C \Lambda$ via LAPACK \code{dsygv}; abort if \code{info != 0}.
+  \State Update $P \gets W_{\mathcal{I}} C_W + P_{\mathcal{I}} C_P$, $X \gets X C_X + P$ (and analogously $\widehat{AP}, \widehat{BP}, \widehat{AX}, \widehat{BX}$).
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+Inspection of \cref{alg:blopex-2007} and \code{lobpcg.c}~\cite[lines~1045--1201]{BLOPEXLobpcgC} identifies four structural vulnerabilities in finite-precision arithmetic:
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+\item \emph{Unprojected $W_{\mathcal{I}}$ and implicit Gram diagonals}: \code{lobpcg.c} does not project $W_{\mathcal{I}}$ against $X$ before forming $\widehat{G}_B^{\mathrm{imp}}$, and hard-codes all three diagonal blocks of $\widehat{G}_B^{\mathrm{imp}}$ as identity matrices ($I_m, I_{m_a}, I_{m_a}$) and the $(1,1)$ block of $\widehat{G}_A^{\mathrm{imp}}$ as $\Lambda$. When $W_{\mathcal{I}}$ or $P_{\mathcal{I}}$ becomes nearly collinear with $X$ or loses orthogonality after single-pass $B$-\cholqr{}, $\widehat{G}_B^{\mathrm{imp}}$ can lose positive definiteness (\cref{prop:implicit-gram} in \cref{app:analysis}).
+\item \emph{Single-precision incompatibility}: \code{lobpcg.c} targets IEEE \code{double} exclusively~\cite[line~64]{BLOPEXLobpcgC}. In \code{single} precision ($\epss \approx 5.96 \times 10^{-8}$), implicit diagonal assumptions and double-precision thresholds fail quickly as residuals approach $O(\epss^{1/2})$.
+\item \emph{Silent \code{sizeP = 0} indexing flaw in \code{lobpcg.c}}: When Cholesky factorization of $P_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}}$ fails, \code{lobpcg.c} sets \code{sizeP = 0}~\cite[lines~1062, 1080]{BLOPEXLobpcgC} and falls back to the two-block $[X, W_{\mathcal{I}}]$ eigenproblem. However, \code{solveGEVP} overwrites \code{exitFlag} with \code{0} upon two-block success~\cite[line~1170]{BLOPEXLobpcgC}, so the loop does not exit; instead, subsequent updates test \code{if (*iterationNumber > 1)} rather than \code{if (sizeP > 0)}~\cite[lines~1125, 1191--1201]{BLOPEXLobpcgC}, reading stale entries of \code{gramPAX} as \code{coordPX} and silently corrupting $P$ and $X$.
+\item \emph{No operator refresh or final exact Rayleigh--Ritz}: Recursive updates of $\widehat{AX}$ and $\widehat{BX}$ accumulate rounding drift without periodic refresh or a final exact projection on return.
+\end{enumerate}
+
+\subsection{Seven post-2007 stabilization mechanisms: Design, priority, and novelty}
+\label{sec:post2007-mech}
+
+Between 2011 and 2026, \code{scipy.sparse.linalg.lobpcg}~\cite[lines~1--1109]{SciPy769c3277} and \code{lobpcg.m}~\cite{BLOPEXf1c6afd} (\cref{tab:repro-env}) incorporated seven stabilization mechanisms preserving the one-matvec-per-iteration structure of \cref{alg:blopex-2007}. Below we detail each mechanism alongside its exact priority relative to published literature and earlier commits.
+
+\subsubsection{Explicit \texorpdfstring{$B$}{B}-orthogonalization of \texorpdfstring{$W_{\mathcal{I}}$}{W\_I} against \texorpdfstring{$X$}{X}}
+Prior to $B$-orthonormalizing $W_{\mathcal{I}}$, both SciPy~\cite[lines~764--771]{SciPy769c3277} and \code{lobpcg.m}~\cite[lines~623--630]{BLOPEX6563c5c} project active preconditioned residuals $B$-orthogonally against the full Ritz block $X$:
+\begin{equation}
+\label{eq:w-orth-x}
+W_{\mathcal{I}} \gets W_{\mathcal{I}} - X (\widehat{BX}^* W_{\mathcal{I}}).
+\end{equation}
+Under $X^* B X \approx I_m$, \eqref{eq:w-orth-x} removes components of $W_{\mathcal{I}}$ along both active and locked columns of $X$, keeping the two-block basis $[X, W_{\mathcal{I}}]$ well conditioned even when $T$ maps residuals nearly back into $\Span(X)$.
+
+\emph{Priority and novelty}: Explicit $B$-orthogonalization of $W$ against $X$ follows the earlier published basis-selection strategy of Hetmaniuk and Lehoucq (2006)~\cite[Sect.~4.1, Alg.~2, steps~7 and~13, pp.~329--330]{HetmaniukLehoucq2006}, who demonstrated four exact-arithmetic rank-deficiency mechanisms for $[X, W, P]$~\cite[Sect.~3.1--3.4, pp.~327--329]{HetmaniukLehoucq2006} and enforced full mutual $B$-orthonormality via $W \perp_B [X, P]$ (step~7, using a level-3 BLAS block \code{ORTHO} routine) paired with an $O(m^3)$ implicit orthogonalization of $P$ against $X_{\mathrm{new}}$ in coefficient space (step~13; see also~\cite[Sect.~2.1.2, 2.2]{Knyazev2007BLOPEX} and~\cite[Sect.~3, Algs.~3--4]{Duersch2018}). Production \code{lobpcg.m} (present by Revision~4.13, dated 2011-10-16, archived 2019-06-10~\cite[lines~623--630]{BLOPEX6563c5c}) and SciPy~\cite[lines~764--771]{SciPy769c3277} adopt only the lightweight single-block projection~\eqref{eq:w-orth-x}, omitting $W_{\mathcal{I}} \perp_B P_{\mathcal{I}}$ to preserve the lower orthogonalization cost of~\cite[Sect.~2.2, Alg.~2.2]{Knyazev2007BLOPEX}.
+
+\subsubsection{Sticky, scale-aware switching to explicit Gram matrices}
+Once residual norms fall below a precision-dependent threshold, both codes abandon implicit diagonal blocks and explicitly assemble
+\begin{equation}
+\label{eq:explicit-gram}
+\begin{aligned}
+\widehat{G}_A^{\mathrm{exp}} &= \operatorname{sym}\!
+\begin{bmatrix}
+  X^* \widehat{AX} & \widehat{AX}^* W_{\mathcal{I}} & \widehat{AX}^* P_{\mathcal{I}} \\
+  \cdot & W_{\mathcal{I}}^* A W_{\mathcal{I}} & (AW_{\mathcal{I}})^* P_{\mathcal{I}} \\
+  \cdot & \cdot & P_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}}
+\end{bmatrix}, \\
+\widehat{G}_B^{\mathrm{exp}} &= \operatorname{sym}\!
+\begin{bmatrix}
+  X^* \widehat{BX} & \widehat{BX}^* W_{\mathcal{I}} & \widehat{BX}^* P_{\mathcal{I}} \\
+  \cdot & W_{\mathcal{I}}^* B W_{\mathcal{I}} & (BW_{\mathcal{I}})^* P_{\mathcal{I}} \\
+  \cdot & \cdot & P_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}}
+\end{bmatrix},
+\end{aligned}
+\end{equation}
+where $\operatorname{sym}(M) = \frac{1}{2}(M + M^*)$ (SciPy uses $X^*(AW_{\mathcal{I}})$, $X^* \widehat{AP}_{\mathcal{I}}$, and $W_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}}$ in $G_A$, uses $W_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}}$ in $G_B$, and symmetrizes only diagonal blocks of $G_A$, not $G_B$~\cite[lines~834--870]{SciPy769c3277}). In \code{lobpcg.m} Revision~4.19 (2026-12-16~\cite{BLOPEXf1c6afd}, lines~1016--1029), setting $\varepsilon_{\mathrm{eff}} = 1$ when $AW_{\mathcal{I}}$ is \code{single}, $\varepsilon_{\mathrm{eff}} = \varepsilon_{\mathrm{mach,s}}$ when $W_{\mathcal{I}}$ is \code{single}, and $\varepsilon_{\mathrm{eff}} = \varepsilon_{\mathrm{mach,d}}$ in \code{double}, \code{explicitGramFlag} starts \code{false} and latches permanently to \code{true} on the first iteration satisfying
+\begin{equation}
+\label{eq:explicit-trigger}
+\max_{j \in \{1,\dots,m\}} \norm{r_j}_2 \le \max\!\bigl(1,\, \max_{1 \le j \le m} |\lambda_j|\bigr)\,\varepsilon_{\mathrm{eff}}^{0.6}
+\end{equation}
+(implemented via \code{\textasciitilde any(residualNorms > \dots)}). SciPy~\cite[lines~815--824]{SciPy769c3277} uses the unscaled trigger $\max_j \norm{r_j}_2 \le \varepsilon_{\mathrm{eff}}^{0.6}$ with $\varepsilon_{\mathrm{eff}} = 1$ when $AW_{\mathcal{I}}$ has dtype \code{float32} (omitting \code{complex64}). Notably, \emph{neither} code forces explicit Gram matrices unconditionally from iteration~1 in \code{single} precision: if initial residuals exceed $\max(1, \max_j|\lambda_j|)$ in \code{lobpcg.m} (or exceed $1$ in SciPy), the solver remains on implicit diagonals until~\eqref{eq:explicit-trigger} (or $\max_j \norm{r_j}_2 \le 1$) is satisfied. Furthermore, while~\eqref{eq:explicit-gram} eliminates the implicit-identity diagonal error $E_B^{\mathrm{diag}}$—including the fresh-block defect $I_{m_a} - W_{\mathcal{I}}^* B W_{\mathcal{I}}$—the $(1,1)$ and $(3,3)$ diagonal blocks still inherit cached-product operator drift $\operatorname{sym}(X^* E_{BX})$ and $\operatorname{sym}(P_{\mathcal{I}}^* E_{BP})$ when $B \neq I$ (and analogously for $\widehat{G}_A^{\mathrm{exp}}$; see \cref{app:analysis-gram}).
+
+\emph{Priority and novelty}: Computing the diagonal blocks of $\widehat{G}_B$ explicitly in MATLAB was already tested and reported in~\cite[Sect.~2.2]{Knyazev2007BLOPEX}, where it was noted to behave similarly to repeated orthonormalization and improve attainable accuracy while being omitted from \blopex{}~1.0 C for speed; Trilinos/Anasazi likewise assembles all diagonal blocks of $G_A$ and $G_B$ explicitly on every step (\cref{sec:competing-codes}, \cite[lines~1531--1538]{AnasaziLobpcg}). However, \emph{adaptive switching} from implicit to explicit Gram matrices does not appear in~\cite[Sect.~5, Alg.~5.1]{Knyazev2001}, \cite[Sect.~2.2, Alg.~2.2]{Knyazev2007BLOPEX}, \cite[Sect.~4.1, Alg.~2, p.~330]{HetmaniukLehoucq2006} (which replaces $S^* B S$ with $I$ by keeping the full basis $B$-orthonormal), or~\cite[Alg.~8, Sect.~5.3]{Duersch2018}. It originated in \code{lobpcg.m} Revision~4.13 (dated 2011-10-16, archived 2019-06-10~\cite[lines~733--737]{BLOPEX6563c5c}, credited inline to Garrett Moran, private communication) as a \emph{non-sticky} MATLAB check (\code{if residualNorms > eps\^{}0.6}). Setting $\varepsilon_{\mathrm{eff}} = 1$ in \code{single} precision (activating explicit Gram assembly as soon as residuals reach $O(1)$) was introduced first in \code{lobpcg.m} Revision~4.17 on 2019-06-13~\cite{BLOPEXbba92da} (covering real and complex \code{single}) and shortly thereafter in SciPy~1.4.0 on 2019-08-09~\cite{SciPy5ded2b73} and 2019-08-10~\cite{SciPy9c026fb5} (where \code{activeBlockVectorAR.dtype == "float32"}~\cite[line~815]{SciPy769c3277} omits \code{complex64}). Stickiness (``once explicit, always explicit'') was introduced first in SciPy~\cite{SciPy9c026fb5} (\cite[lines~820--824]{SciPy769c3277}), while eigenvalue-scale-aware sticky switching~\eqref{eq:explicit-trigger} was introduced in \code{lobpcg.m} Revision~4.19 on 2026-12-16~\cite{BLOPEXf1c6afd} (lines~1028--1029). Independently, the preprint~\cite[Sect.~2.2, Alg.~2, p.~26]{FattebertProkopenko2026} recomputes all diagonal Gram blocks explicitly on every iteration.
+
+\subsubsection{Explicit Cholesky-based Rayleigh--Ritz preventing silent QZ fallback}
+In MATLAB and GNU Octave, \code{eig(gramA, gramB)} silently switches to the nonsymmetric QZ algorithm when \code{gramB} is slightly indefinite due to roundoff, potentially returning complex eigenvalues or non-$G_B$-orthogonal vectors without raising an error. In \code{lobpcg.m} Revision~4.19 (commits \code{e590ec1}~\cite{BLOPEXe590ec1} and \code{f1c6afd}~\cite[lines~1245--1300]{BLOPEXf1c6afd}, both 2026-12-16), the caller verifies finiteness of $G_A, G_B$ and computes the Cholesky factor $R_B$ once via \code{[cholB, cholFlagGramB] = chol(gramB)}, passing $R_B$ into \code{rayleigh\_ritz} (\cref{alg:rr}) only when \code{cholFlagGramB == 0}.
+
+\begin{algorithm}[tbp]
+\caption{Explicit Cholesky Rayleigh--Ritz solver \code{rayleigh\_ritz(gramA, cholB, count)} (\code{lobpcg.m} Rev.~4.19, 2026-12-16~\cite{BLOPEXe590ec1}, \cite[lines~1245--1300]{BLOPEXf1c6afd})}
+\label{alg:rr}
+\begin{algorithmic}[1]
+\Require Hermitian matrix $G_A \in \F^{q \times q}$; pre-verified upper-triangular Cholesky factor $R_B \in \F^{q \times q}$ satisfying $G_B = R_B^* R_B$; requested eigenpair count $m \le q$.
+\Ensure Smallest $m$ real Ritz values $\Lambda \in \R^m$ and coefficient matrix $C \in \F^{q \times m}$.
+\State Form $M \gets R_B^{-*} (G_A R_B^{-1})$ via two triangular solves (\code{(cholB' \textbackslash (gramA / cholB))}).
+\State Symmetrize $H \gets \tfrac{1}{2}(M + M^*)$ to remove Hermitian asymmetry from triangular solves.
+\State Compute Hermitian eigendecomposition $H Z = Z \Theta$ via \code{eig(H)} with real eigenvalues $\theta_1 \le \dots \le \theta_q$ and unitary $Z$.
+\State Extract $\Lambda \gets (\theta_1,\dots,\theta_m)^T$ and $Z_m \gets Z(:, 1{:}m)$.
+\State Back-transform $C \gets R_B^{-1} Z_m$ via \code{cholB \textbackslash Z\_m}.
+\end{algorithmic}
+\end{algorithm}
+
+By standard backward stability of triangular solves, $C = \Fl(R_B^{-1} Z_m)$ satisfies $\norm{C^* G_B C - I_m}_2 = O(u\,\kappa_2(G_B))$ (whose sharpness on Cholesky-reduced pencils was demonstrated empirically in~\cite[Sect.~2.2, eqs.~(3)--(4), Fig.~1, pp.~326--327]{HetmaniukLehoucq2006}), so $G_B$-orthonormality stays $O(u)$ whenever $\kappa_2(G_B) = O(1)$.
+
+\emph{Priority and novelty}: Cholesky reduction of a Hermitian definite pencil is classical and was already used via LAPACK \code{dsygv} in \code{lobpcg.c}~\cite[lines~67, 1170]{BLOPEXLobpcgC} and via \code{scipy.linalg.eigh} in SciPy~\cite[lines~882, 903]{SciPy769c3277} (which raises \code{LinAlgError} when $G_B$ is not positive definite). The implementation refinement in \code{lobpcg.m} Revision~4.19 (2026-12-16~\cite{BLOPEXe590ec1,BLOPEXf1c6afd}) specifically eliminates MATLAB/Octave's silent QZ fallback while reusing the single verified Cholesky factor $R_B$.
+
+\subsubsection{Precision-scaled \code{condestG} monitoring, steepest-descent restart, and graceful exit}
+The audited Rev.~4.19 working-tree snapshot of \code{lobpcg.m} (lines~1264--1284, refining commit \code{f1c6afd}~\cite{BLOPEXf1c6afd} by capping $\gamma_i$ against $\Cond_2(\widehat{G}_B) = \infty$; see \cref{tab:repro-env}) tracks the capped conditioning index
+\begin{equation}
+\label{eq:condestG}
+\gamma_i := \min\!\Bigl(\log_{10}\!\bigl(\Cond_2(\widehat{G}_B)\bigr),\; -\log_{10}(\varepsilon_{\mathrm{mach}})\Bigr) + 1
+\end{equation}
+together with the running average $\bar{\gamma}_i$ over up to $11 + \operatorname{round}(\ln m_a)$ inclusive iterations (capping at $-\log_{10}(\varepsilon_{\mathrm{mach}}) + 1$ prevents a singular $\widehat{G}_B$ from making $\bar{\gamma}_i$ infinite). Defining $s_{\mathrm{prec}} := \log_{10}(\varepsilon_{\mathrm{mach}}) / \log_{10}(\varepsilon_{\mathrm{mach,d}})$ ($1.0$ in \code{double}, $23/52 \approx 0.442$ in \code{single}), \code{lobpcg.m} triggers a one-step steepest-descent restart (dropping $P_{\mathcal{I}}$, setting \code{restart = 1}, and rebuilding $\widehat{G}_A, \widehat{G}_B$ on $[X, W_{\mathcal{I}}]$) if: (i)~\code{cholFlagGramB \textasciitilde= 0}, (ii)~the absolute ceiling
+\begin{equation}
+\label{eq:condestG-thresh}
+\gamma_i > 1 + 7 s_{\mathrm{prec}}
+\end{equation}
+is exceeded ($8.0$ in \code{double}, $\approx 4.10$ in \code{single}), or (iii)~a relative spike $\gamma_i > 1 + s_{\mathrm{prec}}$ ($2.0$ in \code{double}, $\approx 1.44$ in \code{single}) and $\gamma_i / \bar{\gamma}_i > 2$ occurs. When \code{restart == 1} and~\eqref{eq:condestG-thresh} fires again on $[X, W_{\mathcal{I}}]$, \code{lobpcg.m} warns \code{BLOPEX:lobpcg:IllConditioning} and \emph{continues} executing \cref{alg:rr}; only a Cholesky failure or non-finite Gram matrix (\code{cholFlagGramB \textasciitilde= 0}) breaks the outer loop cleanly (lines~1275--1294).
+
+\emph{Priority and novelty}: Discarding $P_{\mathcal{I}}$ on ill-conditioned Gram matrices was discussed in early \blopex{} work and critiqued by Hetmaniuk and Lehoucq~\cite[Sect.~2.2, p.~327; Sect.~4.1, p.~330]{HetmaniukLehoucq2006} because it can delay convergence and leaves $[X, W_{\mathcal{I}}]$ susceptible to rank deficiency~\cite[Sect.~3.1--3.2, pp.~327--328]{HetmaniukLehoucq2006}. The moving-average condition monitor (\code{condestG} and \code{condestGmean}) with absolute and relative-spike triggers originated in \code{lobpcg.m} Revision~4.13 (dated 2011-10-16, archived 2019-06-10~\cite[lines~726, 843--855]{BLOPEX6563c5c}) and does not appear in~\cite[Sect.~2.2, Alg.~2.2]{Knyazev2007BLOPEX}, \cite[Alg.~8]{Duersch2018}, or SciPy~\cite[lines~875--915]{SciPy769c3277}. One-time drop-$P$ recovery on rank-deficient $P_{\mathcal{I}}$ was introduced first in \code{lobpcg.m} on 2019-06-11~\cite{BLOPEX6083b1b}, followed by \code{LinAlgError}-based drop-$P$ fallback and graceful two-block exit in SciPy~1.8.0 on 2021-10-16~\cite{SciPybdf109c8} (PR~\#14790; released 2022-02-05). Precision scaling~\eqref{eq:condestG-thresh} entered in \code{lobpcg.m} Revision~4.19 commit \code{f1c6afd} on 2026-12-16~\cite{BLOPEXf1c6afd} (prior revisions used fixed $\gamma_i > 8$, which disabled the absolute ceiling in \code{single} precision, though the relative-spike branch could still fire), and capping~\eqref{eq:condestG} was added in the post-\code{5edda1d} Rev.~4.19 working-tree snapshot (\cref{tab:repro-env}).
+
+\subsubsection{Native single-precision and mixed-precision execution}
+Both \code{lobpcg.m} and SciPy inherit the active working precision from $X^{(0)}$ (in \code{lobpcg.m}) or promoted operator/vector dtypes (in SciPy), enabling two modes without code changes: (1)~uniform \code{single} (\code{float32}) execution with sticky explicit Gram assembly once residuals satisfy~\eqref{eq:explicit-trigger} (or $\max_j \norm{r_j}_2 \le 1$ in SciPy), and (2)~mixed-precision preconditioning, where $X^{(0)}, A, B$, residuals, and Rayleigh--Ritz remain in \code{double} while the preconditioner callback $T(R_{\mathcal{I}})$ uses reduced-precision factors or arithmetic and widens its output back to \code{double}.
+
+\emph{Priority and novelty}: Generic type-parameterized \code{Float32}/\code{ComplexF32} \lobpcg{} tests already existed in Julia's \code{IterativeSolvers.jl} by commit \code{06269bd0} on 2019-01-15~\cite[test/lobpcg.jl, lines~31--43]{IterativeSolversLobpcg}, albeit over an unstabilized 2007-style implicit-diagonal core (\cref{sec:competing-codes}). Within the \blopex{} and SciPy lineage—and as the earliest documented \code{single}-precision implementations incorporating dedicated \code{float32} explicit-Gram stabilization—native uniform \code{single} and mixed-precision preconditioning appeared in \code{lobpcg.m} Revision~4.17 on 2019-06-13~\cite{BLOPEXbba92da} and in SciPy~1.4.0 via commits dated 2019-08-09~\cite{SciPy5ded2b73}, 2019-08-10~\cite{SciPy9c026fb5}, 2019-08-26~\cite{SciPy0d6feff9}, and 2019-09-30~\cite{SciPyc33dd0af} (released 2019-12-16). These deployments predated the two-stage mixed-precision \lobpcg{} algorithm of Kressner, Ma, and Shao (2023)~\cite[Sect.~3.3, Alg.~3]{Kressner2023} and the reduced-precision eigenvector preprint of Fattebert and Prokopenko (2026)~\cite[Sect.~2.2, Alg.~4, p.~27]{FattebertProkopenko2026}.
+
+\subsubsection{Residual-jump \code{restartControl}, best-iterate tracking, and final exact RR}
+Three late-stage drift safeguards protect accuracy near or past convergence:
+\begin{itemize}[leftmargin=2em,itemsep=2pt]
+\item \emph{Residual-jump \code{restartControl}}: In SciPy~\cite[lines~708--709, 807]{SciPy769c3277}, if the mean residual norm exceeds $2^{\code{restartControl}}$ (default $2^{20}$) times its smallest historical value, \code{forcedRestart} latches permanently to \code{True}, dropping $P_{\mathcal{I}}$ and refreshing $AX \gets A X$, $BX \gets B X$ \emph{after} forming the current iteration's residual $R$.
+\item \emph{Best-iterate versus last-iterate postprocessing}: SciPy records \code{bestblockVectorX} whenever the mean recursive residual norm improves~\cite[lines~707, 993, 1009]{SciPy769c3277} and postprocesses that iterate on exit. By contrast, \code{lobpcg.m} Revision~4.19~\cite{BLOPEXf1c6afd} (rationale documented at lines~1391--1401 of the archived snapshot) deliberately postprocesses the \emph{last} iterate without allocating an extra $n \times m$ array, noting that near convergence recursive residuals fall far below $u\norm{A}_2$ and do not reliably identify which iterate has the smallest true residual.
+\item \emph{Final exact Rayleigh--Ritz postprocessing}: Both SciPy~\cite[lines~1009--1050]{SciPy769c3277} and \code{lobpcg.m} Revision~4.19~\cite{BLOPEXf1c6afd} (lines~1423--1510 of the archived snapshot) recompute exact $AX$ and $BX$ on exit, execute a final $m \times m$ Rayleigh--Ritz projection, and re-evaluate exact residual norms $\norm{A x_j - \lambda_j B x_j}_2$ to set the convergence flag (or issue accuracy warnings) truthfully.
+\end{itemize}
+
+\emph{Priority and novelty}: Replacing drifted recursive residuals with explicit matrix-vector products is a classical residual-replacement idea from iterative linear solvers. Within \lobpcg{}, residual-jump \code{restartControl}, \code{bestblockVectorX} tracking, and final exact Rayleigh--Ritz postprocessing were introduced first in SciPy~1.10.0 on 2022-12-05~\cite{SciPyfbc69ba4} (PR~\#16320; released 2023-01-03), followed by final exact Rayleigh--Ritz postprocessing in \code{lobpcg.m} Revision~4.19 on 2026-12-16~\cite[lines~1423--1489]{BLOPEXf1c6afd} and independently by $\Cond_2(M)$-triggered $AX/AP_{\mathcal{I}}$ refreshes in the preprint~\cite[Sect.~2.2, Alg.~3, p.~26]{FattebertProkopenko2026}.
+
+\subsubsection{Consistent off-diagonal Gram assembly under recursive drift}
+When computing the $(1,2)$, $(1,3)$, and $(2,3)$ blocks of $\widehat{G}_A$ and $\widehat{G}_B$, \code{lobpcg.c}~\cite[lines~1109, 1142, 1145]{BLOPEXLobpcgC} and \code{lobpcg.m}~\cite[line~748]{BLOPEX6563c5c}, \cite{BLOPEXf1c6afd} (lines~1040--1046, 1162--1165 of the snapshot) assemble $\widehat{AX}^* W_{\mathcal{I}}$, $\widehat{AX}^* P_{\mathcal{I}}$, and $(AW_{\mathcal{I}})^* P_{\mathcal{I}}$, whereas SciPy~\cite[lines~834, 852--853, 856]{SciPy769c3277} assembles $X^* (AW_{\mathcal{I}})$, $X^* \widehat{AP}_{\mathcal{I}}$, and $W_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}}$ (and $W_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}}$)—the first two blocks matching~\cite[Sect.~2.2, Alg.~2.2, step~18]{Knyazev2007BLOPEX} even though \code{lobpcg.c} itself uses $\widehat{AX}^* W_{\mathcal{I}}$.
+
+\emph{Priority and novelty}: Both consistent conventions date to the original 2007--2011 implementations (\code{lobpcg.c} in 2007~\cite[line~1109]{BLOPEXLobpcgC} and \code{lobpcg.m} Rev.~4.13 dated 2011-10-16~\cite[line~748]{BLOPEX6563c5c} vs.\ \cite[Sect.~2.2, Alg.~2.2, step~18]{Knyazev2007BLOPEX} and SciPy~\cite[lines~834, 852--853]{SciPy769c3277}). Identifying empirically that mixing the two conventions ($X^*(AW_{\mathcal{I}})$ with $\widehat{AX}^* P_{\mathcal{I}}$) causes spurious Ritz values under forced iterations is new to \code{lobpcg.m} Revision~4.19 (2026-12-16~\cite{BLOPEXf1c6afd}, lines~1040--1046), and its algebraic explanation—together with the exact drift matrices for both \code{lobpcg.m} and SciPy—is proved in \cref{prop:gram-consistency} (\cref{app:analysis}).
+
+\begin{algorithm}[tbp]
+\caption{Stabilized post-2007 production \lobpcg{} (\code{lobpcg.m} Rev.~4.19~\cite{BLOPEXf1c6afd} and working-tree snapshot in \cref{tab:repro-env}; SciPy~1.10--1.18~\cite{SciPyfbc69ba4}, \cite[lines~645--1050]{SciPy769c3277})}
+\label{alg:modern-lobpcg}
+\begin{algorithmic}[1]
+\Require $A, B, T$; $X^{(0)} \in \F^{n \times m}$ in working precision $u \in \{\epsd, \epss\}$; optional invariant deflation $Y$; tolerance $\tau$; limit $k_{\max}$.
+\Ensure Ritz pairs $(\Lambda, X)$, convergence flag, residual histories.
+\State Set \code{explicitGramFlag} $\gets \text{\code{false}}$; initialize $B$-orthonormal $X$, exact $AX, BX$, initial RR via \cref{alg:rr}; $P \gets [\,]$; $\mathcal{I} \gets \{1,\dots,m\}$.
+\For{$i = 1, 2, \dots, k_{\max}$}
+  \State $R_{\mathcal{I}} \gets \widehat{AX}_{\mathcal{I}} - \widehat{BX}_{\mathcal{I}} \Lambda_{\mathcal{I}}$; compute $\nu_j = \norm{r_j}_2$; update active mask $\mathcal{I}$; \textbf{if} $\mathcal{I} = \emptyset$ \textbf{break}. \Comment{SciPy also tracks \code{bestblockVectorX} and checks \code{restartControl}.}
+  \State $W_{\mathcal{I}} \gets T R_{\mathcal{I}}$; apply invariant $Y$-deflation if present; project $W_{\mathcal{I}} \gets W_{\mathcal{I}} - X(\widehat{BX}^* W_{\mathcal{I}})$.
+  \State Compute $BW_{\mathcal{I}}$; single-pass $B$-\cholqr{} on $W_{\mathcal{I}}$ (graceful exit on failure); compute $AW_{\mathcal{I}} \gets A W_{\mathcal{I}}$.
+  \State Update \code{explicitGramFlag} via~\eqref{eq:explicit-trigger} (sticky; uses $\varepsilon_{\mathrm{eff}} = 1$ when $AW_{\mathcal{I}}$ is \code{single}, switching once $\max_j \nu_j \le \max(1, \max_j|\lambda_j|)$ in \code{lobpcg.m} or $\max_j \nu_j \le 1$ in SciPy).
+  \State \code{restart} $\gets (i = 1)$ \textbf{or} (dropped $P$); if not \code{restart}, single-pass $B$-\cholqr{} on $P_{\mathcal{I}}$ (on failure, set \code{restart} $\gets$ \code{true} and drop $P_{\mathcal{I}}$).
+  \State Assemble $\widehat{G}_A, \widehat{G}_B$ (explicit~\eqref{eq:explicit-gram} if \code{explicitGramFlag}, else implicit diagonals; symmetrized in \code{lobpcg.m}).
+  \State Check finiteness and factor $\widehat{G}_B = R_B^* R_B$; evaluate $\gamma_i$~\eqref{eq:condestG} and ceiling~\eqref{eq:condestG-thresh}.
+  \If{not \code{restart} \textbf{and} (Cholesky failed \textbf{or} conditioning triggered)}
+    \State Set \code{restart} $\gets$ \code{true}; rebuild $\widehat{G}_A, \widehat{G}_B$ on two-block $[X, W_{\mathcal{I}}]$; re-factor $R_B$.
+  \EndIf
+  \State \textbf{if} Cholesky still failed \textbf{then} warn and \textbf{break} (warn and continue if only $\gamma_i$ triggered on $[X, W_{\mathcal{I}}]$).
+  \State Solve $(\Lambda, C) \gets \text{\cref{alg:rr}}(\widehat{G}_A, R_B, m)$; update $P, X, \widehat{AP}, \widehat{BP}, \widehat{AX}, \widehat{BX}$.
+\EndFor
+\State \emph{Final exact postprocessing}: recompute exact $AX \gets A X$, $BX \gets B X$; run $m \times m$ Rayleigh--Ritz via \cref{alg:rr}; re-evaluate exact $\norm{A x_j - \lambda_j B x_j}_2$ and set convergence flag truthfully.
+\end{algorithmic}
+\end{algorithm}
+
+\Cref{alg:modern-lobpcg} consolidates these mechanisms, and \cref{tab:prod-comparison} documents exact implementation differences across \code{lobpcg.c}, SciPy, and \code{lobpcg.m} Revision~4.19.
+
+\begin{table}[tbp]
+\centering
+\caption{Feature-by-feature comparison of \blopex{}~2007 C (\code{lobpcg.c}~\cite[lines~898--1201]{BLOPEXLobpcgC}), SciPy (v1.18.1 / \code{769c3277}, 2026-09-19~\cite[lines~645--1050]{SciPy769c3277}), and MATLAB/Octave \code{lobpcg.m} (Rev.~4.19, \code{f1c6afd}~\cite{BLOPEXf1c6afd} plus post-\code{5edda1d} snapshot in \cref{tab:repro-env}).}
+\label{tab:prod-comparison}
+\scriptsize
+\setlength{\tabcolsep}{3.1pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.23\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}@{}}
+\toprule
+Mechanism & \blopex{}~C (2007) & SciPy \code{lobpcg} (v1.18.1 / \code{769c3277}) & \code{lobpcg.m} Rev.~4.19 (snapshot) \\
+\midrule
+$W_{\mathcal{I}} \perp_B X$ projection & Omitted & Explicit: $W_{\mathcal{I}} - X(\widehat{BX}^* W_{\mathcal{I}})$ & Explicit: $W_{\mathcal{I}} - X(\widehat{BX}^* W_{\mathcal{I}})$ \\
+\addlinespace[2pt]
+Explicit Gram switch & Always implicit & Sticky once $\max_j \nu_j \le \varepsilon_{\mathrm{eff}}^{0.6}$ ($\varepsilon_{\mathrm{eff}}\!=\!1$ for \code{float32}, omits \code{complex64}) & Sticky scale-aware~\eqref{eq:explicit-trigger} ($\varepsilon_{\mathrm{eff}}\!=\!1$ for real \& complex \code{single}) \\
+\addlinespace[2pt]
+Gram symmetrization & Upper triangle passed to \code{dsygv} & Diagonal blocks of $G_A$ only (not $G_B$) & Both $G_A$ and $G_B$ symmetrized via $\frac{1}{2}(G+G^*)$ \\
+\addlinespace[2pt]
+Off-diagonal blocks of $G_A$ & $\widehat{AX}^* W_{\mathcal{I}}$, $\widehat{AX}^* P_{\mathcal{I}}$, $(AW_{\mathcal{I}})^* P_{\mathcal{I}}$ & $X^*(AW_{\mathcal{I}})$, $X^* \widehat{AP}_{\mathcal{I}}$, $W_{\mathcal{I}}^* \widehat{AP}_{\mathcal{I}}$ & $\widehat{AX}^* W_{\mathcal{I}}$, $\widehat{AX}^* P_{\mathcal{I}}$, $(AW_{\mathcal{I}})^* P_{\mathcal{I}}$ \\
+\addlinespace[2pt]
+Rayleigh--Ritz eigensolver & LAPACK \code{dsygv}; \code{sizeP=0} indexing flaw & \code{scipy.linalg.eigh} (Cholesky); catches \code{LinAlgError} & Explicit Cholesky + \cref{alg:rr} (no silent QZ fallback) \\
+\addlinespace[2pt]
+Conditioning guard & None & Residual-jump \code{restartControl} (sticky \code{forcedRestart}; refreshes $AX,BX$ after $R$) & Precision-scaled capped $\gamma_i$~\eqref{eq:condestG}--\eqref{eq:condestG-thresh}; drop $P$; warn \& continue on $[X,W]$ \\
+\addlinespace[2pt]
+Postprocessing \& history & None; no best-iterate & \code{bestblockVectorX} + final exact RR; up to $k_{\max}+3$ history entries & Final exact RR on last iterate + truthful flag; up to $k_{\max}+2$ entries \\
+\addlinespace[2pt]
+Zero tolerance ($\tau = 0$) & Loops to $k_{\max}$ & Replaces $\tau \le 0$ with $n\sqrt{\varepsilon_{\mathrm{mach}}}$ & Preserves $\tau = 0$ (attainable-accuracy sweeps) \\
+\bottomrule
+\end{tabular}
+\end{table}

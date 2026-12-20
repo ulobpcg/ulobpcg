@@ -1,0 +1,58 @@
+% ============================================================================
+% Toward Efficient and Stable LOBPCG
+% SIAM Journal on Scientific Computing (SISC) style manuscript
+% ============================================================================
+% Standalone compilation (TeX Live 2023+):
+%   pdflatex main && bibtex main && pdflatex main && pdflatex main
+% For direct submission with SIAM's official siamart class, swap the next two
+% lines for \documentclass[review,onefignum,onetabnum]{siamart251216} and set
+% \bibliographystyle{siamplain}.
+% ============================================================================
+\documentclass[10pt,twoside]{article}
+\input{siam_sisc_preamble}
+
+\hypersetup{
+  pdftitle={Toward Efficient and Stable LOBPCG},
+  pdfauthor={Andrew V. Knyazev},
+  pdfsubject={SIAM Journal on Scientific Computing},
+  pdfkeywords={LOBPCG, BLOPEX, SciPy, MATLAB, eigenvalue problem, mixed precision, single precision, numerical stability, Rayleigh-Ritz}
+}
+
+\headers{Toward Efficient and Stable LOBPCG}{Andrew V. Knyazev}
+
+\title{TOWARD EFFICIENT AND STABLE LOBPCG\thanks{Version of December 2026. Reference implementations, unit tests, and benchmark drivers are archived in the BLOPEX repository (\url{https://github.com/lobpcg/blopex}) and in SciPy (\url{https://github.com/scipy/scipy}).}}
+
+\author{Andrew V. Knyazev\thanks{Professor Emeritus, Department of Mathematical and Statistical Sciences, University of Colorado Denver, Denver, CO (\email{Andrew.Knyazev@ucdenver.edu}).}}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Since the introduction of the Locally Optimal Block Preconditioned Conjugate Gradient (\lobpcg{}) method in 2001 and the publication of the \blopex{} algorithm in 2007, two widely used production implementations—\code{scipy.sparse.linalg.lobpcg} (which added native \code{float32} support in SciPy~1.4.0, December~2019) and the MATLAB/Octave solver \code{lobpcg.m} (Revisions~4.13--4.19)—have incorporated seven numerical stability and precision refinements that remain largely scattered across source histories and release notes. This paper provides an implementation-oriented synthesis, historical priority accounting, and finite-precision analysis of these mechanisms: explicit $B$-orthogonalization of preconditioned residuals against current Ritz vectors, sticky scale-aware switching from implicit to explicit Rayleigh--Ritz Gram matrices, explicit Cholesky-based Rayleigh--Ritz reduction preventing silent QZ fallback, steepest-descent restart and graceful exit on ill-conditioned or non-definite Gram matrices, native single-precision and mixed-precision execution, residual-jump restart control with best-iterate tracking and final exact Rayleigh--Ritz postprocessing, and consistent off-diagonal Gram assembly under recursive operator drift. We compare these production mechanisms against six recent literature contributions—Duersch, Shao, Yang, and Gu (2018), Kressner, Ma, and Shao (2023), Nottoli, Giann{\`i}, Levitt, and Lipparini (2023), Ma, Sun, Zheng, and Chen (2025), Zhou and Neymeyr (2026), and the preprint of Fattebert and Prokopenko (2026)—as well as a direct source-code audit of nine competing open-source \lobpcg{} implementations (SLEPc, Trilinos/Anasazi, PRIMME, PyTorch, CuPy, JAX, \code{diaglib}, \code{LOBPCGEigensolver.jl}/DFTK, and \code{IterativeSolvers.jl}), pairing every comparative assessment with concrete adoption recommendations for a unified next-generation \lobpcg{} implementation, and present reproducible benchmarks on 3-D Laplacians, generalized Mikota pencils, and ill-conditioned Sakurai pencils with repeated-run timing spreads. Finite-precision perturbation proofs and complete provenance and hardware metadata are provided in the appendices.
+\end{abstract}
+
+\begin{keywords}
+LOBPCG, BLOPEX, generalized Hermitian eigenvalue problem, preconditioned eigensolvers, numerical stability, single precision, mixed precision, Rayleigh--Ritz method, SciPy, MATLAB
+\end{keywords}
+
+\begin{MSCcodes}
+65F15, 65F50, 65F08, 65G50, 15A18
+\end{MSCcodes}
+
+\input{sections/01_introduction}
+\input{sections/02_production_mechanisms}
+\input{sections/03_literature_comparison}
+\input{sections/04_numerical_experiments}
+\input{sections/05_conclusions}
+
+\appendix
+\titleformat{\section}{\normalfont\bfseries\normalsize}{Appendix \thesection.}{0.5em}{}
+\input{sections/A_analytical_properties}
+\input{sections/B_provenance_reproducibility}
+
+\clearpage
+\bibliographystyle{siam}
+\bibliography{references}
+
+\end{document}

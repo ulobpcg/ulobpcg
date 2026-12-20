@@ -1,0 +1,64 @@
+\section{Source Provenance and Experimental Reproducibility}
+\label{app:repro}
+
+This appendix records the exact commit history, release tags, working-tree SHA-256 digests, hardware/software configuration, BLAS/LAPACK backends and thread settings, deterministic RNG seeds, and repeated-run timing protocols underlying \cref{sec:mechanisms,sec:review,sec:experiments}.
+
+\begin{table}[htbp]
+\centering
+\caption{Chronological source provenance of surveyed revisions and release tags in \code{lobpcg/blopex}, \code{scipy/scipy}, and the nine competing open-source repositories audited in \cref{sec:competing-codes}. Every commit referenced multiple times in the text has a dedicated URL entry in the bibliography.}
+\label{tab:provenance}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.51\textwidth}@{}}
+\toprule
+Commit / Release Date & Repository / Revision & Milestone relevant to this study \\
+\midrule
+2007 & \code{blopex} (\code{lobpcg.c})~\cite{BLOPEXLobpcgC} & Reference C \blopex{} algorithm~\cite[Sect.~2.2, Alg.~2.2]{Knyazev2007BLOPEX}. \\
+2011-10-16 / 2019-06-10 & \code{blopex} \code{6563c5c}~\cite{BLOPEX6563c5c} & \code{lobpcg.m} Rev.~4.13 archived from MathWorks File Exchange: $W\!\perp_B\!X$ projection, non-sticky \code{explicitGramFlag}, \code{condestG} monitor. \\
+2019-06-11 & \code{blopex} \code{6083b1b}~\cite{BLOPEX6083b1b} & One-time steepest-descent restart (dropping $P$) on linearly dependent $P$. \\
+2019-06-13 & \code{blopex} \code{bba92da}~\cite{BLOPEXbba92da} & \code{lobpcg.m} Rev.~4.17: native \code{single} precision support, $\varepsilon_{\mathrm{eff}} = 1$ explicit-Gram trigger for real and complex \code{single}. \\
+2019-08-09--2019-12-16 & \code{scipy} v1.4.0~\cite{SciPy5ded2b73,SciPy9c026fb5,SciPy0d6feff9,SciPyc33dd0af} & Commits \code{5ded2b73} (2019-08-09), \code{9c026fb5} (2019-08-10), \code{0d6feff9} (2019-08-26), \code{c33dd0af} (2019-09-30); released 2019-12-16: native \code{float32} support and sticky explicit Gram. \\
+2021-10-16--2022-02-05 & \code{scipy} v1.8.0~\cite{SciPybdf109c8} & PR~\#14790 (\code{bdf109c8}, 2021-10-16) graceful exit on \code{LinAlgError}; PR~\#14868 (\code{6b4b334c}, 2021-10-29) accuracy validation warnings; released 2022-02-05. \\
+2022-12-05--2023-01-03 & \code{scipy} v1.10.0~\cite{SciPyfbc69ba4} & PR~\#16320 (\code{fbc69ba4}, 2022-12-05): \code{restartControl}, \code{bestblockVectorX} tracking, final exact Rayleigh--Ritz postprocessing; released 2023-01-03. \\
+2023-05-27--2023-06-25 & \code{scipy} v1.11.0 & PR~\#17675 (\code{6414dfdc}, 2023-05-27): removal of redundant normalization and default in-place block updates; released 2023-06-25. \\
+2026-09-19 & \code{scipy} \code{769c3277}~\cite{SciPy769c3277} & Audited \code{scipy/sparse/linalg/\_eigen/lobpcg/lobpcg.py} on \code{main}; runtime benchmarks executed with released SciPy~1.18.1 (2026-08-21). \\
+2026-12-16 & \code{blopex} \code{e590ec1}~\cite{BLOPEXe590ec1}, \code{f1c6afd}~\cite{BLOPEXf1c6afd}, \code{5edda1d}~\cite{BLOPEX5edda1d} & \code{lobpcg.m} Rev.~4.19: explicit Cholesky \code{rayleigh\_ritz}, sticky scale-aware \code{explicitGramFlag}, precision-scaled \code{condestG}, consistent $\widehat{AX}^* W$ Gram block, and regenerated MATLAB/Octave benchmark baselines. \\
+2026-12-18 & \code{blopex} post-\code{5edda1d} snapshot (\cref{tab:repro-env}) & Audited working-tree refinements archived by SHA-256 in \cref{tab:repro-env}: capped \code{condestG}~\eqref{eq:condestG}, precision-matched implicit \code{gramB}, \code{verbosityLevel} and \code{check\_output\_size} guards in \code{lobpcg.m}; \code{OPENBLAS\_NUM\_THREADS=1} in \code{scipy\_lobpcg\_runner.py}; reproducible driver \code{paper/experiments/run\_paper\_benchmarks.m}. \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Competing open-source \lobpcg{} repositories audited in \cref{sec:competing-codes}}} \\
+\midrule
+2019-01-15 & \code{IterativeSolvers.jl} \code{06269bd0}~\cite{IterativeSolversLobpcg} & Audited \code{src/lobpcg.jl} (2007-style implicit diagonals and single-pass $B$-\cholqr{}) and \code{test/lobpcg.jl} lines~31--43 (\code{Float32}/\code{ComplexF32} generic tests). \\
+2021-01-18 & \code{primme} \code{e5d75807}~\cite{PRIMMELobpcg} & Audited \code{src/eigs/primme\_interface.c}: \code{PRIMME\_LOBPCG\_OrthoBasis} and \code{\_Window} presets. \\
+2024-06-24 & \code{Trilinos/Anasazi} \code{7af7f4c8}~\cite{AnasaziLobpcg} & Audited \code{AnasaziLOBPCG.hpp} and \code{AnasaziLOBPCGSolMgr.hpp}: default \code{Full Ortho}, explicit Gram matrices, hard locking. \\
+2025-06-05 & \code{cupy} \code{216394dc}~\cite{CuPyLobpcg} & Audited \code{cupyx/scipy/sparse/linalg/\_lobpcg.py}: GPU port mirroring SciPy~1.4 era. \\
+2026-05-07 & \code{jax} \code{ee6cce56}~\cite{JAXLobpcg} & Audited \code{jax/experimental/sparse/linalg.py}: always-orthonormal \code{lobpcg\_standard} without locking. \\
+2026-07-29 & \code{pytorch} \code{ff41e4ae}~\cite{PyTorchLobpcg} & Audited \code{torch/\_lobpcg.py}: Duersch-style \code{method="ortho"} and \code{method="basic"} with autograd. \\
+2026-09-18 & \code{diaglib} \code{81bf1c29}~\cite{DiaglibLobpcg} & Audited \code{lobpcg\_driver.f90} and \code{dgl\_orthogonalizations.f90}: shifted \cholqrtwo{} with Gram--Schmidt fallback. \\
+2026-09-21 & \code{slepc} \code{1afcbd45}~\cite{SLEPcLobpcg} & Audited \code{src/eps/impls/cg/lobpcg/lobpcg.c}: native SLEPc \lobpcg{} with full \code{BVMatProject} and guard-vector hard locking. \\
+2026-10-28 & \code{LOBPCGEigensolver.jl} \code{2f5d34c7}~\cite{JuliaLOBPCGEigensolver} & Audited \code{src/lobpcg\_impl.jl} (used by \code{DFTK.jl}): shifted \cholqrtwo{} + SVD fallback and Duersch $P$-update. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Reproducibility metadata, BLAS thread disclosure, and exact source-file SHA-256 checksums for all experiments in \cref{sec:experiments} (full 64-character digests and raw timings archived in \code{paper/experiments/paper\_benchmark\_results.json}).}
+\label{tab:repro-env}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.23\textwidth}>{\raggedright\arraybackslash}p{0.73\textwidth}@{}}
+\toprule
+Attribute & Specification \\
+\midrule
+Host hardware & Dell XPS~8940 desktop; 11th Gen Intel Core i7-11700 @ 2.50\,GHz (8 physical cores, 16 logical threads); 64\,GB RAM (68{,}271{,}996{,}928 bytes); NVIDIA GeForce RTX~3070 (unused; CPU-only runs). \\
+Operating system & Microsoft Windows~11 Home, Version~10.0.26300 (Build~26300). \\
+MATLAB runtime \& threads & MATLAB~R2026b (\code{26.2.0.3386108}); Intel oneAPI MKL 2025.3-Product Build~20251007 (CNR branch \code{AVX512\_E1}); LAPACK~3.12.1; \code{maxNumCompThreads = 8}. \\
+GNU Octave (parity check) & GNU Octave~10.2.0; OpenBLAS~0.3.29 (\code{USE64BITINT}, \code{SkylakeX}, \code{MAX\_THREADS = 24}). \\
+Python / SciPy runtime \& threads & CPython~3.15.3, NumPy~2.5.5 (OpenBLAS~0.3.34.237.2, \code{USE64BITINT}, \code{SkylakeX}, \code{MAX\_THREADS = 24}), SciPy~1.18.1 (OpenBLAS~0.3.31.dev, \code{SkylakeX}, \code{MAX\_THREADS = 24}, released 2026-08-21). Note unequal thread counts: \code{scipy\_lobpcg\_runner.py} sets \code{OPENBLAS\_NUM\_THREADS = 1} before importing NumPy/SciPy (timing setup and solve inside Python), whereas MATLAB runs at 8 MKL threads. \\
+Source revisions \& SHA-256 snapshot & \code{lobpcg/blopex} \code{HEAD = 5edda1d} (2026-12-16~\cite{BLOPEX5edda1d}, dirty working-tree snapshot; full SHA-256 digests in \code{paper\_benchmark\_results.json}): \code{lobpcg.m} (\code{060014fb91d250db}), \code{benchmark\_lobpcg\_attainable\_accuracy.m} (\code{45df782dadea2781}), \code{benchmark\_lobpcg\_3d.m} (\code{baab87fe68ef431f}), \code{benchmark\_lobpcg\_solvers.m} (\code{22f8d88720efaabe}), \code{scipy\_lobpcg\_runner.py} (\code{bd811984cf4859b5}). Audited SciPy \code{lobpcg.py} \code{main} at \code{769c3277} (2026-09-19~\cite{SciPy769c3277}; runtime SciPy~1.18.1, 2026-08-21). \\
+Archived driver \& raw data & \code{paper/experiments/run\_paper\_benchmarks.m} and \code{paper/experiments/paper\_benchmark\_results.json} (all 16 matched-iterate accuracy records, 401-point residual histories, raw 3-repeat 3-D times, raw 5-repeat solver times, \code{dpbtrs}/\code{spbtrs} probes, and unit-test verification: MATLAB~R2026b 74/74 + 36/36 passed; GNU Octave~10.2.0 74/74 + 30/30 passed with 6 MATLAB-only cases skipped). \\
+Deterministic seeds & 3-D Laplacian (\cref{sec:exp-accuracy,sec:exp-3d}): seeds \code{1732} ($49\!\times\!50\!\times\!51, m\!=\!4$), \code{1733} ($49\!\times\!50\!\times\!51, m\!=\!19$), \code{1734} ($50^3, m\!=\!4$), \code{1735} ($50^3, m\!=\!19$). Solver suite (\cref{sec:exp-solvers}): \code{MikotaPair} \code{2101}--\code{2105} ($n\!=\!128\text{--}2048$); \code{Sakurai} direct \code{2201}; \code{Sakurai} inverse \code{2301}--\code{2302}. \\
+Timing protocol & 3-D Laplacian (\cref{tab:3d-perf}): 3 full in-session repeats (median and $[\min, \max]$). Solver comparison (\cref{tab:solvers}): 1 discarded warm-up pass followed by 5 timed in-session repeats (median and $[\min, \max]$). \\
+\bottomrule
+\end{tabular}
+\end{table}
