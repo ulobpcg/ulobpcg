@@ -5,7 +5,7 @@ This appendix records the exact commit history, release tags, working-tree SHA-2
 
 \begin{table}[htbp]
 \centering
-\caption{Chronological source provenance of surveyed revisions and release tags in \code{lobpcg/blopex}, \code{scipy/scipy}, and the nine competing open-source repositories audited in \cref{sec:competing-codes}. Every commit referenced multiple times in the text has a dedicated URL entry in the bibliography.}
+\caption{Chronological source provenance of surveyed revisions and release tags in \code{lobpcg/blopex} and \code{scipy/scipy}. Every commit referenced multiple times in the text has a dedicated URL entry in the bibliography.}
 \label{tab:provenance}
 \scriptsize
 \setlength{\tabcolsep}{3pt}
@@ -24,18 +24,36 @@ Commit / Release Date & Repository / Revision & Milestone relevant to this study
 2026-09-19 & \code{scipy} \code{769c3277}~\cite{SciPy769c3277} & Audited \code{scipy/sparse/linalg/\_eigen/lobpcg/lobpcg.py} on \code{main}; runtime benchmarks executed with released SciPy~1.18.1 (2026-08-21). \\
 2026-12-16 & \code{blopex} \code{e590ec1}~\cite{BLOPEXe590ec1}, \code{f1c6afd}~\cite{BLOPEXf1c6afd}, \code{5edda1d}~\cite{BLOPEX5edda1d} & \code{lobpcg.m} Rev.~4.19: explicit Cholesky \code{rayleigh\_ritz}, sticky scale-aware \code{explicitGramFlag}, precision-scaled \code{condestG}, consistent $\widehat{AX}^* W$ Gram block, and regenerated MATLAB/Octave benchmark baselines. \\
 2026-12-18 & \code{blopex} post-\code{5edda1d} snapshot (\cref{tab:repro-env}) & Audited working-tree refinements archived by SHA-256 in \cref{tab:repro-env}: capped \code{condestG}~\eqref{eq:condestG}, precision-matched implicit \code{gramB}, \code{verbosityLevel} and \code{check\_output\_size} guards in \code{lobpcg.m}; \code{OPENBLAS\_NUM\_THREADS=1} in \code{scipy\_lobpcg\_runner.py}; reproducible driver \code{paper/experiments/run\_paper\_benchmarks.m}. \\
-\midrule
-\multicolumn{3}{@{}l}{\emph{Competing open-source \lobpcg{} repositories audited in \cref{sec:competing-codes}}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Chronological source provenance of the sixteen competing open-source \lobpcg{} repositories directly audited in \cref{sec:competing-codes}.}
+\label{tab:provenance-competing}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.55\textwidth}@{}}
+\toprule
+Commit Date & Repository / Revision & Audited source files and key architectural findings \\
 \midrule
 2019-01-15 & \code{IterativeSolvers.jl} \code{06269bd0}~\cite{IterativeSolversLobpcg} & Audited \code{src/lobpcg.jl} (2007-style implicit diagonals and single-pass $B$-\cholqr{}) and \code{test/lobpcg.jl} lines~31--43 (\code{Float32}/\code{ComplexF32} generic tests). \\
 2021-01-18 & \code{primme} \code{e5d75807}~\cite{PRIMMELobpcg} & Audited \code{src/eigs/primme\_interface.c}: \code{PRIMME\_LOBPCG\_OrthoBasis} and \code{\_Window} presets. \\
+2021-06-06 & \code{antoine-levitt/\allowbreak LOBPCG} \code{a8d6a053}~\cite{LevittLobpcg} & Audited Julia \code{lobpcg.jl}: shifted iterated \cholqr{}, \code{normest(invR)}, and \code{drop!} column replacement (precursor to \code{LOBPCGEigensolver.jl}). \\
 2024-06-24 & \code{Trilinos/Anasazi} \code{7af7f4c8}~\cite{AnasaziLobpcg} & Audited \code{AnasaziLOBPCG.hpp} and \code{AnasaziLOBPCGSolMgr.hpp}: default \code{Full Ortho}, explicit Gram matrices, hard locking. \\
 2025-06-05 & \code{cupy} \code{216394dc}~\cite{CuPyLobpcg} & Audited \code{cupyx/scipy/sparse/linalg/\_lobpcg.py}: GPU port mirroring SciPy~1.4 era. \\
 2026-05-07 & \code{jax} \code{ee6cce56}~\cite{JAXLobpcg} & Audited \code{jax/experimental/sparse/linalg.py}: always-orthonormal \code{lobpcg\_standard} without locking. \\
+2026-06-02 & \code{ndarray-linalg} \code{19232cc3}~\cite{NdarrayLinalgLobpcg} & Audited Rust \code{src/lobpcg/lobpcg.rs}: real \code{f32}/\code{f64}, $B=I$, hardcoded explicit Gram, \code{tol: f32}, \code{LobpcgResult}. \\
+2026-07-09 & \code{NVIDIA/AMGX} \code{91a8413e}~\cite{AmgXLobpcg} & Audited \code{src/eigensolvers/lobpcg\_eigensolver.cu}: $m=1$ largest-only, preconditioning disabled by default, implicit $3 \times 3$ \code{sygv}. \\
 2026-07-29 & \code{pytorch} \code{ff41e4ae}~\cite{PyTorchLobpcg} & Audited \code{torch/\_lobpcg.py}: Duersch-style \code{method="ortho"} and \code{method="basic"} with autograd. \\
+2026-08-07 & \code{abinit} \code{edbeb660}~\cite{ABINITLobpcg} & Audited \code{src/48\_diago/m\_lobpcg2.F90} and \code{src/45\_xgTools/m\_xg\_ortho\_RR.F90}: 3-level MPI+GPU, block deflation, \code{XWP->XW} drop $P$. \\
 2026-09-18 & \code{diaglib} \code{81bf1c29}~\cite{DiaglibLobpcg} & Audited \code{lobpcg\_driver.f90} and \code{dgl\_orthogonalizations.f90}: shifted \cholqrtwo{} with Gram--Schmidt fallback. \\
 2026-09-21 & \code{slepc} \code{1afcbd45}~\cite{SLEPcLobpcg} & Audited \code{src/eps/impls/cg/lobpcg/lobpcg.c}: native SLEPc \lobpcg{} with full \code{BVMatProject} and guard-vector hard locking. \\
 2026-10-28 & \code{LOBPCGEigensolver.jl} \code{2f5d34c7}~\cite{JuliaLOBPCGEigensolver} & Audited \code{src/lobpcg\_impl.jl} (used by \code{DFTK.jl}): shifted \cholqrtwo{} + SVD fallback and Duersch $P$-update. \\
+2026-12-03 & \code{hypre} \code{3688ed64}~\cite{HypreLobpcg} & Audited \code{src/krylov/lobpcg.c} and \code{mup\_lobpcg\_functions.c}: \code{HYPRE\_MIXED\_PRECISION} dispatch over 2007 core (retains \code{sizeP=0} flaw). \\
+2026-12-17 & \code{magma} \code{c5bb5ce1}~\cite{MAGMALobpcg} & Audited \code{sparse/src/zlobpcg.cpp}: blocked GPU SpMM, \code{condestG} drop $P$, final exact GPU RR, verified \code{PRECISION\_s} \code{SWAP} bug. \\
+2026-12-18 & \code{NGSolve} \code{b508c813}~\cite{NGSolveLobpcg} & Audited \code{python/eigenvalues.py} lines~129--182: $[X^{(i)}, X^{(i-1)}, W^{(i)}]$ + C++ $M$-GS, $4m$ ops/step, fixed \code{maxit}. \\
 \bottomrule
 \end{tabular}
 \end{table}

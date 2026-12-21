@@ -1,40 +1,33 @@
 # Rust LOBPCG Implementations (`rust/`)
 
-Memory-safe, BLAS/LAPACK-backed and pure-Rust implementations, tests, benchmarks, and audits for **LOBPCG**.
+Memory-safe, BLAS/LAPACK-backed and pure-Rust implementations, tests, benchmarks, and direct source-code audits for **LOBPCG**.
 
 ## Directory Structure
 
 ```text
 rust/
-├── README.md        # This overview, Rust crate survey, and adoption roadmap
-├── src/             # Rust reference / uLOBPCG crate sources (`Cargo.toml`, `src/lib.rs`)
-├── tests/           # Rust unit, f32/f64/complex, and constraint integration tests
+├── README.md        # This overview, Rust audit summary, and adoption roadmap
+├── src/             # Unified uLOBPCG Rust crate sources (`Cargo.toml`, `src/lib.rs`)
+├── tests/           # Unified uLOBPCG f32/f64/complex and constraint integration tests
 ├── benchmarks/      # Criterion / sparse matrix-free Rust benchmark suites
-├── docs/            # Audit of ndarray-linalg::lobpcg and pure-Rust (faer/sprs) design notes
+├── docs/            # Direct audit of ndarray-linalg::lobpcg and pure-Rust (`faer`/`sprs`) design notes
 ├── papers/          # Technical notes and papers referencing Rust eigensolvers
-└── pdfs/            # Open-access documents & git-ignored local_pdfs/
+├── pdfs/            # Open-access documents & git-ignored local_pdfs/
+└── ndarray_linalg/  # `rust-ndarray/ndarray-linalg` (`src/lobpcg/`, directly audited)
 ```
 
-## Surveyed Open-Source Implementations
+*(Every implementation subdirectory uses the uniform layout `src/`, `tests/`, `benchmarks/`, `docs/`, `papers/`, `pdfs/`.)*
 
-### 1. `ndarray-linalg` (`ndarray_linalg::lobpcg`)
-- **Repository**: [`rust-ndarray/ndarray-linalg`](https://github.com/rust-ndarray/ndarray-linalg) (`src/lobpcg/`)
-- **Key Authors / Maintainers**: Lorenz Schmidt ([`@bytesnake`](https://github.com/bytesnake), primary author of `src/lobpcg/`), Toshiki Teramura ([`@termoshtt`](https://github.com/termoshtt), crate maintainer).
-- **API Documentation**: [`docs.rs/ndarray-linalg/latest/ndarray_linalg/lobpcg/`](https://docs.rs/ndarray-linalg/latest/ndarray_linalg/lobpcg/)
-- **Key Components**:
-  - `lobpcg` solver function for large symmetric/Hermitian operators (`f32`, `f64`, `c32`, `c64` via `ndarray` + OpenBLAS/MKL/Netlib LAPACK bindings).
-  - `TruncatedEig`: high-level builder/trait API for truncated extreme eigenpairs (`TruncatedOrder::Largest` / `Smallest`).
-  - `TruncatedSvd` (`src/lobpcg/svd.rs`): truncated singular value decomposition built directly atop LOBPCG.
-  - `LobpcgResult`: strongly typed convergence enum (`Ok`, `Err(LobpcgError)` carrying partial iterates on non-convergence).
-- **Operator Cost / Iter**: 1 block $A$-call ($\le m$ vecs).
+## Audited Open-Source Implementation
 
-### 2. Emerging Pure-Rust Linear Algebra Ecosystems
-- Modern pure-Rust linear algebra crates such as **`faer`** and **`sprs`** provide high-performance SIMD dense/sparse primitives without external Fortran/C LAPACK build dependencies and are natural targets for a standalone `ulobpcg-rs` crate.
+| Implementation | Audited Commit & Date | Key Authors / Maintainers | Op. Cost / Iter (calls / vecs) | Basis Ortho. | Gram / RR & Precision | Constraints $Y$ / Final Exact RR |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [**`ndarray-linalg::lobpcg`**](ndarray_linalg/README.md) | `rust-ndarray/ndarray-linalg` [`19232cc3`](https://github.com/rust-ndarray/ndarray-linalg/commit/19232cc3) (2026-06-02, `lobpcg.rs` L1–617) | `@bytesnake`, `@termoshtt` | 1 $A$ ($\le m$ vecs; **$B = I$ only**) | $W \perp X$ + 1-pass CholeskyQR (w/ `close_l2` assert L105) | **`explicit_gram_flag = true` hardcoded L206**; LAPACK `eigh` + `.or_else` drop $P$; **real `f32`/`f64` only** (`tol: f32`!) | Invariant $Y$ / No (returns `best_result`) |
 
-## Comparative Assessment & Adoption Recommendations for `uLOBPCG`
+### Emerging Pure-Rust Linear Algebra Backends
+- Modern pure-Rust SIMD crates such as **`faer`** and **`sprs`** eliminate external C/Fortran LAPACK build dependencies and are ideal backends for a standalone `ulobpcg` Rust crate.
 
-- **Strengths of Rust / `ndarray-linalg::lobpcg`**: Strong compile-time precision and mutability safety (preventing accidental caller-array mutation bugs like `scipy#27264`), ergonomic `LobpcgResult` enum returning partial iterates safely on non-convergence, and first-class `TruncatedSvd` wrapper.
-- **Gaps Relative to Stabilized Production LOBPCG**: Needs full audit and parity upgrades for generalized HPD pencils $B \succ 0$, sticky scale-aware explicit Gram switching in `f32`/`c32`, precision-scaled `condestG` drop-$P$ restarts, consistent off-diagonal Gram assembly, final exact Rayleigh--Ritz postprocessing, and unified non-invariant constraints $Y$.
-- **Adoption Targets in `rust/`**:
-  1. Adopt Rust's **typed `Result` / convergence-state enum** design and **`TruncatedSvd` front-end** across `uLOBPCG` APIs.
-  2. Build a trait-generic `ulobpcg` Rust crate supporting both `ndarray` and pure-Rust `faer` backends with zero-allocation preallocated workspaces (`Iterator` / `step!`) and full parity with the seven post-2007 safeguards and non-invariant constraints $Y$.
+## Comparative Assessment & Adoption Roadmap for `uLOBPCG`
+
+1. **Adopt Rust's typed `LobpcgResult::{Ok, Err(vals, vecs, rnorm, err), NoResult}` API** and **`TruncatedEig`/`TruncatedSvd` builder pattern** across `uLOBPCG` language bindings.
+2. **Fix verified `ndarray-linalg` limitations in Rust `uLOBPCG`**: Change `tol: f32` to `tol: A::Real`, remove the panicking `close_l2(..., 1e-5)` check inside `orthonormalize` and `unwrap()` calls in `apply_constraints`, add complex Hermitian (`c32`/`c64`) conjugate transposes and generalized pencils $B \succ 0$, fix consistent off-diagonal Gram assembly, and add capped `condestG` restarts, unified non-invariant constraints $Y$, and final exact Rayleigh--Ritz.

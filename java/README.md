@@ -1,33 +1,30 @@
 # Java / JVM LOBPCG Implementations (`java/`)
 
-Native Java implementations and JVM/FFM/JNI native wrappers for **LOBPCG**.
+Native Java implementations and JVM Foreign Function & Memory (FFM) / JNI native wrappers for **LOBPCG**.
 
 ## Directory Structure
 
 ```text
 java/
-├── README.md        # This overview, historical Java port audit, and JVM roadmap
-├── src/             # Java reference / uLOBPCG sources or Foreign Function & Memory (FFM) bindings
-├── tests/           # JUnit accuracy, precision, and constraint regression tests
-├── benchmarks/      # JMH / JVM sparse eigensolver benchmark harnesses
-├── docs/            # Audit of sparse-eigensolvers-java and JVM native-interoperability notes
-├── papers/          # Technical notes and historical Java LOBPCG reports
-└── pdfs/            # Open-access documents & git-ignored local_pdfs/
+├── README.md                 # This overview, historical Java audit, and JVM roadmap
+├── src/                      # Unified uLOBPCG Java FFM bindings and reference sources
+├── tests/                    # JUnit accuracy, precision, and constraint regression tests
+├── benchmarks/               # JMH / JVM sparse eigensolver benchmark harnesses
+├── docs/                     # Audit of sparse-eigensolvers-java and Java 22+ FFM notes
+├── papers/                   # Technical notes and historical Java LOBPCG reports
+├── pdfs/                     # Open-access documents & git-ignored local_pdfs/
+└── sparse_eigensolvers_java/ # Historical Google Code pure-Java 2007 BLOPEX port (`Lobpcg.java`)
 ```
 
-## Surveyed Implementations
+*(Every implementation subdirectory uses the uniform layout `src/`, `tests/`, `benchmarks/`, `docs/`, `papers/`, `pdfs/`.)*
 
-### 1. `sparse-eigensolvers-java` (`Lobpcg.java`)
-- **Archive**: [Google Code Archive — `sparse-eigensolvers-java`](https://code.google.com/archive/p/sparse-eigensolvers-java/) (led by M. E. Argentati and collaborators, University of Colorado Denver).
-- **Key Author**: Merico E. Argentati (University of Colorado Denver; no verified public personal GitHub handle).
-- **Overview**: Historical pure-Java port of the 2007 BLOPEX LOBPCG algorithm (`Lobpcg.java`) for sparse symmetric generalized eigenproblems on the JVM, following the original BLOPEX one-block-call formulation with `double` precision and invariant deflation.
+## Surveyed Implementation
 
-### 2. JVM Native Bridges (JNI / Java 22+ FFM API)
-- Modern high-performance JVM scientific workloads (Java, Scala, Kotlin) commonly interface with C/C++ BLAS/LAPACK or BLOPEX/PRIMME/SLEPc via JNI or Java's Foreign Function & Memory (FFM) API (`java.lang.foreign`), avoiding pure-JVM dense/sparse overhead on large problems.
+| Implementation | Reference / Archive | Key Author | Op. Cost / Iter (calls / vecs) | Basis Ortho. | Gram / RR & Precision | Constraints $Y$ / Final Exact RR |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [**`sparse-eigensolvers-java`**](sparse_eigensolvers_java/README.md) | [Google Code Archive](https://code.google.com/archive/p/sparse-eigensolvers-java/) (`Lobpcg.java`, archived) | Merico E. Argentati (CU Denver) | 1 $A$, 1 $B$ ($\le m$ each) | 2007 BLOPEX-style block ortho; no $W \perp_B X$ | 2007-style generalized RR; real FP64 on JVM | Invariant $Y$ / No |
 
-## Comparative Assessment & Adoption Recommendations for `uLOBPCG`
+## Comparative Assessment & Adoption Roadmap for `uLOBPCG`
 
-- **Historical Status**: `sparse-eigensolvers-java` is archived and predates all post-2007 stabilization mechanisms (no $W \perp_B X$ safeguard, no sticky explicit-Gram switching, no single-precision support, no steepest-descent drop-$P$ recovery, no final exact Rayleigh--Ritz, and no non-invariant constraints $Y$).
-- **Adoption Targets in `java/`**:
-  1. Preserve historical documentation and migration notes for `sparse-eigensolvers-java`.
-  2. Provide thin, idiomatic **Java FFM API bindings** to the modernized C `uLOBPCG` core (in [`../c/`](../c/README.md)) alongside an optional pure-Java educational reference implementation adhering to Algorithm 2.3 and unified non-invariant constraints $Y$.
+1. **Preserve historical provenance** for `sparse-eigensolvers-java`, which predates all seven post-2007 stabilization mechanisms, `float32`/complex support, and non-invariant constraints $Y$.
+2. **Deliver modern JVM performance via Java 22+ FFM API (`java.lang.foreign`)** binding cleanly to the modernized C `uLOBPCG` core (in [`../c/`](../c/README.md)), avoiding pure-JVM BLAS overhead while retaining an optional pure-Java educational reference implementing Algorithm 2.3 and unified non-invariant constraints $Y$.

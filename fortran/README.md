@@ -1,47 +1,42 @@
 # Fortran LOBPCG Implementations (`fortran/`)
 
-Modern Fortran (90/95/2003/2008) implementations, quantum-chemistry and electronic-structure drivers, benchmarks, and audits for **LOBPCG**.
+Modern Fortran (90/95/2003/2008) implementations, quantum-chemistry, nuclear-structure, and electronic-structure drivers, direct source audits, benchmarks, and manuscripts for **LOBPCG**.
 
 ## Directory Structure
 
 ```text
 fortran/
-├── README.md        # This overview, Fortran codebase audits, and adoption roadmap
-├── src/             # Fortran 95/2008 reference / uLOBPCG modules and BLAS/LAPACK interfaces
-├── tests/           # Fortran unit, generalized-pencil, and tight-tolerance regression tests
-├── benchmarks/      # Quantum chemistry, DFT, and sparse PDE Fortran benchmark drivers
-├── docs/            # Source-code audits (diaglib, ABINIT, Octopus, PHAML) & Fortran API notes
-├── papers/          # Papers anchored in Fortran LOBPCG implementations
-└── pdfs/            # Open-access manuscripts & git-ignored local_pdfs/
+├── README.md     # This overview, 5-implementation Fortran comparison matrix, and adoption roadmap
+├── src/          # Unified uLOBPCG Fortran 2008 reference modules and BLAS/LAPACK interfaces
+├── tests/        # Unified uLOBPCG unit, generalized-pencil, and tight-tolerance regression tests
+├── benchmarks/   # Quantum chemistry, DFT, and sparse PDE Fortran benchmark drivers
+├── docs/         # Language-level source audits (diaglib, ABINIT) & Fortran API specifications
+├── papers/       # Fortran-anchored TeX notes and BibTeX entries
+├── pdfs/         # Language-level open-access PDFs & git-ignored local_pdfs/
+├── diaglib/      # Molecolab-Pisa/diaglib (Fortran 95, interfaced with CFOUR, directly audited)
+├── abinit/       # ABINIT (m_lobpcg2.F90 / m_xg_ortho_RR.F90, MPI+OpenMP+GPU, directly audited)
+├── phaml/        # PHAML (NIST adaptive hp-FEM wrapping BLOPEX C, NISTIR 7374 PDF)
+├── mfdn/         # MFDn (Many-Fermion Dynamics nuclear CI LOBPCG, Shao et al. 2018)
+└── platypus_qm/  # Platypus-QM (massively parallel QM/MM CASCI LOBPCG, Takano et al. 2016)
 ```
 
-## Audited & Surveyed Open-Source Implementations
+*(Every implementation subdirectory uses the uniform layout `src/`, `tests/`, `benchmarks/`, `docs/`, `papers/`, `pdfs/`.)*
 
-### 1. `diaglib` (Fortran 95, interfaced with CFOUR)
-- **Repository**: [`Molecolab-Pisa/diaglib`](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90) (`lobpcg_driver.f90` and `dgl_orthogonalizations.f90`; audited at commit `81bf1c29`, 2026-09-18, lines 10–19, 279–280, 311–464).
-- **Key Authors / Maintainers**: Tommaso Nottoli ([`@tnottoli`](https://github.com/tnottoli)), Ivan Giannì ([`@i-gianni`](https://github.com/i-gianni), primary committer), Antoine Levitt ([`@antoine-levitt`](https://github.com/antoine-levitt)), Filippo Lipparini ([`@filippolipparini`](https://github.com/filippolipparini)), Felix Broecker ([`@FelixBroecker`](https://github.com/FelixBroecker)).
-- **Publication**: T. Nottoli, I. Giannì, A. Levitt, & F. Lipparini, *A Robust, Open-Source Implementation of the Locally Optimal Block Preconditioned Conjugate Gradient for Large Eigenvalue Problems in Quantum Chemistry*, *Theor. Chem. Acc.* 142(8):69 (2023), DOI [`10.1007/s00214-023-03010-y`](https://doi.org/10.1007/s00214-023-03010-y) (`arXiv:2305.06668v1`).
-- **Architecture**: **1 block $A$-call, 1 block $B$-call ($\le m$ vecs each)**; Hetmaniuk–Lehoucq mutually orthogonal basis $V = [X, W, P]$ with single tolerance $\tau_{\mathrm{ortho}} = 2\varepsilon_{\mathrm{mach}}$; shifted iterated CholeskyQR2 ($\alpha = 100\varepsilon_{\mathrm{mach}}$, multiplied by 10 on retry, up to 4 passes) with automatic **modified Gram--Schmidt fallback** whenever Cholesky growth exceeds `max_growth_cd = 1e10` or 3 passes; standard dense RR (`dsyev`, line 337); dual RMS and max-entry residual checks with in-order soft locking; explicit finiteness checks (`dgl_check_finite`, line 334); eigenvalue-shift injection (`precnd_shift`, line 450). Cut Full-CI water memory from 356 GB (Davidson) to 55 GB ($n = 1.84 \times 10^7, m = 50$).
-- **Limitations**: Real `float64` only; single-pass $B$-CholeskyQR in generalized branch (`b_ortho`, line 318); no linear constraints $Y$; no drop-$P$ recovery; no final exact RR.
+## Audited & Surveyed Fortran Implementations
 
-### 2. ABINIT (`abinit/abinit`)
-- **Repository**: [`abinit/abinit`](https://github.com/abinit/abinit) (`lobpcgwf`, `xg_lobpcg`, Fortran 90/2003 with MPI + OpenMP/GPU acceleration).
-- **Key Authors / Maintainers**: Marc Torrent ([`@mtorrent`](https://github.com/mtorrent)), Lucas Baguet ([`@lbaguet`](https://github.com/lbaguet)), Marc Sarraute ([`@marcsrt`](https://github.com/marcsrt)); 2008 paper co-author Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)); François Bottin, Stéphane Leroux, Gilles Zérah, Xavier Gonze, and Jordan Bieder develop primarily on institutional GitLab (no verified public personal GitHub handles).
-- **Key Publication**: F. Bottin, S. Leroux, A. Knyazev, & G. Zérah, *Large Scale Ab Initio Calculations Based on Three Levels of Parallelization*, *Comput. Mater. Sci.* 42(2):329–336 (2008), DOI [`10.1016/j.commatsci.2007.07.019`](https://doi.org/10.1016/j.commatsci.2007.07.019).
-- **Overview**: Pioneered three-level MPI parallelization (k-points, bands/blocks, FFT/plane-waves) of LOBPCG for plane-wave and PAW Kohn--Sham DFT, later modernized with GPU/ROCm support and block-orthogonalized `xg_lobpcg`.
+| Implementation | Audited Commit / Reference | Key Authors / Maintainers | Op. Cost / Iter (calls / vecs) | Basis Ortho. | Gram / RR & Precision | Constraints $Y$ / Final Exact RR |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [**`diaglib` (CFOUR)**](diaglib/README.md) | `Molecolab-Pisa/diaglib` [`81bf1c29`](https://github.com/Molecolab-Pisa/diaglib/commit/81bf1c29) (2026-09-18; [PDF](diaglib/pdfs/nottoli2023_tca_oa_ccby4.pdf)) | `@tnottoli`, `@i-gianni`, `@antoine-levitt`, `@filippolipparini`, `@FelixBroecker` | 1 $A$, 1 $B$ ($\le m$ each) | HL shifted CholeskyQR2 + growth-monitored MGS fallback (1-pass gen. `b_ortho`) | Explicit $V^* A V$ + `dsyev` + `dgl_check_finite` + `precnd_shift`; real FP64 | None / No |
+| [**ABINIT (`m_lobpcg2`)**](abinit/README.md) | `abinit/abinit` [`edbeb660`](https://github.com/abinit/abinit/commit/edbeb660) (2026-08-07; [PDF](abinit/pdfs/bottin2008_abinit_lobpcg_arxiv_0707.3405.pdf)) | J. Bieder, `@lbaguet`, `@mtorrent`, `@marcsrt`, `@lobpcg`, F. Bottin, S. Leroux, G. Zérah, X. Gonze | 1 $(A,B)$ (`blockdim` vecs) | Sequential block deflation + 1-pass $B$-CholeskyQR (`xg_Borthonormalize`) | Explicit RR (`EIGENVD`/ScaLAPACK) + `XWP -> XW` drop $P$ (`minResidu < 1e-27` / Cholesky fail); real/complex FP64, 3-level MPI+GPU | Block-to-block invariant / Global subspace RR (cached) |
+| [**PHAML (NIST)**](phaml/README.md) | NISTIR 7374 (2006; [Public-Domain PDF](phaml/pdfs/mitchell2006_nistir7374_phaml.pdf); archived 2018) | W. F. Mitchell (NIST) | 1 $A$, 1 $M$ ($\le m$, via BLOPEX C) | Delegates to 2007 BLOPEX C | Delegates to 2007 BLOPEX C + multilevel AMR multigrid; real FP64, MPI | Invariant $Y$ / No |
+| [**MFDn**](mfdn/README.md) | Shao et al., *CPC* 222:1–13 (2018), `arXiv:1609.01689` | `@myshao`, H. M. Aktulga, `@chaolbl`, E. G. Ng, P. Maris, J. P. Vary | 1 $A$ ($\le m$, symmetric CSB SpMM; $B = I$) | HL / Duersch-style block ortho | Explicit RR (LAPACK/ScaLAPACK); FP64 vecs + optional FP32 matrix, 2-D MPI+OpenMP | None / No |
+| [**Platypus-QM**](platypus_qm/README.md) | Takano et al., *JCC* 37(12):1125–1132 (2016), PMC4825406 | Y. Takano, K. Nakata, Y. Yonezawa, H. Nakamura | 1 $A$ ($\le m$; $B = I$) | Distributed block ortho | Small $3m \times 3m$ dense RR; real FP64, MPI+OpenMP | None / No |
 
-### 3. Octopus (`octopus-code/octopus`)
-- **Repository**: [`octopus-code/octopus`](https://gitlab.com/octopus-code/octopus) (`eigensolver_lobpcg`, Fortran 90/2003 with MPI/OpenMP/GPU).
-- **Key Authors / Maintainers**: Xavier Andrade ([`@xavierandrade`](https://github.com/xavierandrade)), Nicolas Tancogne-Dejean ([`@nicolastd`](https://github.com/nicolastd)).
-- **Overview**: Real-space grid DFT and TDDFT code deploying LOBPCG as a primary Kohn--Sham ground-state eigensolver.
+### Ecosystem Validation Note
+- **Octopus (`octopus-code/octopus`)**: Direct audit of `src/electrons/eigensolver.F90` at commit [`a206d8f8`](https://gitlab.com/octopus-code/octopus/-/commit/a206d8f8) (2026-12-19, lines 124–183; maintainers `@xavierandrade`, `@nicolastd`) confirmed current Octopus exposes only `cg`, `evolution`, `rmmdiis`, and `chebyshev_filter` (default) — historical LOBPCG experiments were superseded by Chebyshev filtering and removed.
 
-### 4. Additional Fortran Codes Using LOBPCG
-- **PHAML** (NIST — Parallel Hierarchical Adaptive MultiLevel software, W. F. Mitchell — no verified public personal GitHub handle): Fortran adaptive FEM package interfacing with BLOPEX LOBPCG for elliptic PDE eigenproblems.
-- **MFDn** (Many-Fermion Dynamics — nuclear structure): Large-scale Fortran/MPI configuration-interaction nuclear physics code using LOBPCG / block Lanczos for extreme eigenstates.
-- **Platypus-QM**: Fortran quantum-mechanics code utilizing LOBPCG for large Hamiltonian diagonalization.
+## Comparative Assessment & Adoption Roadmap for `uLOBPCG`
 
-## Comparative Assessment & Adoption Recommendations for `uLOBPCG`
-
-1. **Adopt `diaglib`'s shifted CholeskyQR2 + growth-monitored Gram--Schmidt fallback**: Eliminates the $O(u\,\kappa^2)$ orthogonality ceiling of single-pass CholeskyQR while staying BLAS-3 fast on well-conditioned iterations (scaling `max_growth_cd` appropriately for `real32` / `single` precision).
-2. **Adopt `diaglib`'s eigenvalue-shift injection (`precnd_shift`) and explicit finiteness checks (`dgl_check_finite`)**: Passing $-\lambda_j$ into the preconditioner callback supports Davidson-style shifted diagonal/block-Jacobi preconditioners cleanly, while pre-LAPACK finiteness checks prevent silent NaN/Inf crashes.
-3. **Strengthen the generalized & single-precision Fortran path**: Pair `diaglib`'s clean Fortran 95/2008 module structure with `lobpcg.m` Rev. 4.19's sticky explicit-Gram generalized fallback, `real32`/`real64`/`complex` generic interfaces, unified non-invariant constraints $Y$, and final exact Rayleigh--Ritz postprocessing.
+1. **Adopt `diaglib`'s shifted CholeskyQR2 + growth-monitored MGS fallback, `precnd_shift`, and `dgl_check_finite`** as the core BLAS-3 orthogonalization upgrade over single-pass CholeskyQR (scaling `max_growth_cd` for `real32`).
+2. **Adopt ABINIT `m_lobpcg2`'s 3-level MPI transposition (`xgTransposer`), ScaLAPACK distributed Rayleigh--Ritz, and automatic `XWP -> XW` drop-$P$ recovery**, plus MFDn's symmetric CSB block SpMM and optional FP32 sparse-matrix storage.
+3. **Unify generalized, complex, and `real32` support** in Fortran `uLOBPCG` with sticky scale-aware explicit-Gram switching, unified non-invariant constraints $Y$, and fresh-operator final exact Rayleigh--Ritz.

@@ -4,14 +4,16 @@ Contributions of reference implementations, bug fixes, stability tests, reproduc
 
 ## Directory & Naming Conventions
 
-Every language directory (`octaveMATLAB/`, `python/`, `c/`, `cpp/`, `cuda/`, `fortran/`, `julia/`, `rust/`, `java/`) follows a consistent GitHub layout:
+Every language directory (`octaveMATLAB/`, `python/`, `c/`, `cpp/`, `cuda/`, `fortran/`, `julia/`, `rust/`, `java/`) **and** every per-implementation subdirectory (`<lang>/<impl>/`) follows the exact same GitHub layout:
 
-- `src/` — Implementation source code, patches, or minimal reproducible adapters.
+- `src/` — Implementation source code, patches, or minimal reproducible adapters (at `<lang>/src/` for unified `uLOBPCG`, or `<lang>/<impl>/src/` for implementation-specific excerpts/adapters).
 - `tests/` — Deterministic unit, precision, constraint, and regression tests.
 - `benchmarks/` — Reproducible accuracy and timing drivers with JSON outputs and metadata.
-- `docs/` — Design notes, source-code audits, API references, and comparative assessments.
-- `papers/` — Author TeX sources, BibTeX entries, and errata specific to that language.
-- `pdfs/` — Open-access author manuscripts/preprints only (see Copyright Policy below).
+- `docs/` — Design notes, direct line-by-line source-code audits, API references, and comparative assessments.
+- `papers/` — Author TeX sources, BibTeX entries, and errata specific to that language or implementation.
+- `pdfs/` — Open-access author manuscripts/preprints only (see Copyright Policy below); each `pdfs/` folder includes a `.gitignore` excluding `local_pdfs/`.
+
+Every `<lang>/<impl>/README.md` uses a uniform structure: **Provenance & Metadata**, **Directory Structure**, **Architecture & Algorithmic Profile** (8 standardized dimensions), **Verified Findings & Notable Limitations**, **Comparative Assessment**, **Adoption Recommendations for `uLOBPCG`**, and **References & PDFs**.
 
 Language-unspecified theory, pseudocode, benchmark definitions, and papers without publicly released source code belong under [`agnostic/`](agnostic/README.md).
 
@@ -26,9 +28,9 @@ All benchmark submissions should adhere to the experimental standards establishe
 
 ## PDF & Copyright Policy
 
-- **Do commit**: Author-owned manuscripts, CC-licensed preprints, and open-access reports with clear redistribution rights (e.g., author arXiv PDFs when license permits).
-- **Do NOT commit**: Publisher-copyrighted journal PDFs (SIAM, Elsevier, Springer, Wiley, ACM, etc.). Place those strictly inside `<dir>/pdfs/local_pdfs/`, which is excluded globally by [`.gitignore`](.gitignore), and cite them by DOI/URL in `README.md` and BibTeX.
+- **Do commit**: Author-owned manuscripts, CC-licensed preprints/articles, and US-government public-domain reports with clear redistribution rights.
+- **Do NOT commit**: Publisher-copyrighted journal PDFs (SIAM, Elsevier, Springer subscription, Wiley subscription, ACM, etc.) or arXiv non-exclusive-distribution-only preprints unless explicitly CC-licensed or author-owned. Place those strictly inside `<dir>/pdfs/local_pdfs/`, which is excluded globally by [`.gitignore`](.gitignore), and cite them by DOI/URL in `README.md` and BibTeX.
 
 ## Keeping READMEs Synchronized
 
-Whenever adding, moving, or modifying files in any subdirectory, update both that subdirectory's `README.md`, its parent language `README.md`, and the top-level [`README.md`](README.md) if the cross-language feature matrix changes.
+Whenever adding, moving, or modifying files in any subdirectory, update that implementation's `README.md`, its parent language `README.md`, and the top-level [`README.md`](README.md) if the cross-language feature matrix changes.

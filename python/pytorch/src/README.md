@@ -1,0 +1,5 @@
+# Src — PyTorch (`torch.lobpcg`) (`python/pytorch/src/`)
+
+Source code pointers, audited excerpts, patch prototypes, or reference adapters for **PyTorch (`torch.lobpcg`)**.
+
+See [`../README.md`](../README.md) for the full architectural audit, comparative assessment, and adoption recommendations.

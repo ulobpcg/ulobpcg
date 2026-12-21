@@ -1,7 +1,7 @@
 \section{External Literature Comparison and Competing Implementations}
 \label{sec:review}
 
-Documenting the production mechanisms of \cref{sec:mechanisms} and their finite-precision properties in \cref{app:analysis} makes it possible to compare six recent algorithmic contributions~\cite[Alg.~8]{Duersch2018}, \cite[Alg.~3]{Kressner2023}, \cite[Algs.~1--3]{Nottoli2023}, \cite[Alg.~2, p.~285]{Ma2025AMCS}, \cite[Alg.~4, p.~27]{FattebertProkopenko2026}, \cite[Algs.~2.3, 4.2]{ZhouNeymeyr2026} and nine competing open-source \lobpcg{} implementations directly against current SciPy and MATLAB/Octave \lobpcg{} rather than solely against the 2007 \blopex{} C baseline. Each research work targets a distinct regime: large-block orthogonalization, two-stage mixed-precision refinement to \code{float64}, shifted \cholqrtwo{} orthogonalization for tight-tolerance quantum chemistry, inner-outer truncated-PCG projection recycling, reduced-precision eigenvector storage throughout the iteration, and single-vector cluster robustness. To make this comparison actionable for library authors, every literature subsection (\crefrange{sec:rev-duersch}{sec:rev-ma}) and every audited open-source code (\cref{sec:competing-codes}) concludes with a \emph{Comparative assessment} against \cref{alg:modern-lobpcg} followed immediately by \emph{Adoption recommendations} identifying which approaches are beneficial to incorporate into a unified next-generation (\emph{ultimate}) \lobpcg{} implementation, and why.
+Documenting the production mechanisms of \cref{sec:mechanisms} and their finite-precision properties in \cref{app:analysis} makes it possible to compare six recent algorithmic contributions~\cite[Alg.~8]{Duersch2018}, \cite[Alg.~3]{Kressner2023}, \cite[Algs.~1--3]{Nottoli2023}, \cite[Alg.~2, p.~285]{Ma2025AMCS}, \cite[Alg.~4, p.~27]{FattebertProkopenko2026}, \cite[Algs.~2.3, 4.2]{ZhouNeymeyr2026} and sixteen competing open-source \lobpcg{} implementations directly against current SciPy and MATLAB/Octave \lobpcg{} rather than solely against the 2007 \blopex{} C baseline. Each research work targets a distinct regime: large-block orthogonalization, two-stage mixed-precision refinement to \code{float64}, shifted \cholqrtwo{} orthogonalization for tight-tolerance quantum chemistry, inner-outer truncated-PCG projection recycling, reduced-precision eigenvector storage throughout the iteration, and single-vector cluster robustness. To make this comparison actionable for library authors, every literature subsection (\crefrange{sec:rev-duersch}{sec:rev-ma}) and every audited open-source code (\cref{sec:competing-codes}) concludes with a \emph{Comparative assessment} against \cref{alg:modern-lobpcg} followed immediately by \emph{Adoption recommendations} identifying which approaches are beneficial to incorporate into a unified next-generation (\emph{ultimate}) \lobpcg{} implementation, and why.
 
 \subsection{Large-block orthogonalization and basis selection: Duersch, Shao, Yang, and Gu (2018)}
 \label{sec:rev-duersch}
@@ -131,42 +131,65 @@ Oblique inner-Krylov recycling~\eqref{eq:ma-proj}~\cite[Sect.~3.1, Alg.~2, p.~28
 \subsection{Direct source-code audit of competing open-source \lobpcg{} implementations}
 \label{sec:competing-codes}
 
-To situate \code{scipy.sparse.linalg.lobpcg}~\cite{SciPy769c3277} and \code{lobpcg.m} Rev.~4.19~\cite{BLOPEXf1c6afd} within the broader numerical-software ecosystem, we directly audited the source code of nine widely used open-source \lobpcg{} implementations across C/C++, Python/GPU, Fortran, and Julia (exact repository revisions and commit dates are cataloged in \cref{tab:provenance}, \cref{app:repro}). \Cref{tab:competing-codes} summarizes their architectural choices side by side; below we provide a concise technical profile, comparative assessment, and adoption recommendations for each codebase.
+To situate \code{scipy.sparse.linalg.lobpcg}~\cite{SciPy769c3277} and \code{lobpcg.m} Rev.~4.19~\cite{BLOPEXf1c6afd} within the broader numerical-software ecosystem, we directly audited the source code of sixteen widely used open-source \lobpcg{} implementations across C/C++, Python/GPU, CUDA, Fortran, Julia, and Rust (exact repository revisions and commit dates are cataloged in \cref{tab:provenance,tab:provenance-competing}, \cref{app:repro}; companion per-implementation profiles live in \url{https://github.com/ulobpcg/ulobpcg}). \Cref{tab:competing-codes} summarizes their architectural choices side by side; below we provide a concise technical profile, comparative assessment, and adoption recommendations for each codebase.
 
 \begin{table}[tbp]
 \centering
-\caption{Direct source-code audit comparing SciPy and \code{lobpcg.m} Rev.~4.19 against nine competing open-source \lobpcg{} implementations (commits and dates in \cref{tab:provenance}). ``Op.\ Cost / iter'' reports both block operator calls per main iteration and maximum equivalent single-vector applications (for block width $m$ or $bs$); $B$ costs apply only when $B \neq I$.}
+\caption{Direct source-code audit comparing SciPy and \code{lobpcg.m} Rev.~4.19 against sixteen competing open-source \lobpcg{} implementations (commits and dates in \cref{tab:provenance,tab:provenance-competing}). ``Op.\ Cost / iter'' reports both block operator calls per main iteration and maximum equivalent single-vector applications (width $m$ or $bs$); $B$ costs apply only when $B \neq I$.}
 \label{tab:competing-codes}
 \scriptsize
-\setlength{\tabcolsep}{2.2pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.145\textwidth}>{\raggedright\arraybackslash}p{0.125\textwidth}>{\raggedright\arraybackslash}p{0.145\textwidth}>{\raggedright\arraybackslash}p{0.145\textwidth}>{\raggedright\arraybackslash}p{0.125\textwidth}>{\raggedright\arraybackslash}p{0.105\textwidth}>{\raggedright\arraybackslash}p{0.110\textwidth}@{}}
+\setlength{\tabcolsep}{2.0pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.147\textwidth}>{\raggedright\arraybackslash}p{0.123\textwidth}>{\raggedright\arraybackslash}p{0.148\textwidth}>{\raggedright\arraybackslash}p{0.144\textwidth}>{\raggedright\arraybackslash}p{0.125\textwidth}>{\raggedright\arraybackslash}p{0.105\textwidth}>{\raggedright\arraybackslash}p{0.108\textwidth}@{}}
 \toprule
 Implementation & Op.\ Cost / iter (calls / vecs) & Basis Ortho. & Gram / RR & Drop-$P$ / Refresh & Locking & Constraints $Y$ / Post RR \\
 \midrule
 SciPy~\cite[lines~645--1050]{SciPy769c3277} & 1~$A$, 1~$B$ ($\le m$ each) & $W\!\perp_B\!X$ + 1-pass \cholqr{} & Sticky explicit; \code{eigh} & Drop $P$; \code{restart\allowbreak Control} & Out-of-order soft & Invariant $Y$ / \textbf{Yes} \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
 \code{lobpcg.m} Rev.~4.19~\cite{BLOPEXf1c6afd} & 1~$A$, 1~$B$ ($\le m$ each) & $W\!\perp_B\!X$ + 1-pass \cholqr{} & Sticky explicit; Cholesky RR & Drop $P$; $\kappa(G_B)$ switch & Out-of-order soft & \textbf{Non-inv.\ $Y$} / \textbf{Yes} \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
+\code{hypre}~\cite[lines~700--960]{HypreLobpcg} & 1~$A$, 1~$B$ ($\le m$ each) & 1-pass $B$-\cholqr{}; no $W\!\perp\!X$ & 2007 implicit diag.; \code{hypre\_dsygv}; mixed prec.\ dispatch & \code{sizeP=0} flaw (L783, 834, 875) & Out-of-order soft & Invariant $Y$ / No \\
+\addlinespace[1.0pt]
 SLEPc native~\cite[lines~180--379]{SLEPcLobpcg} & 2~$A$, 2~$B$ ($\le 4\,bs$ each) & Separate \code{BVOrtho} on $R,P$; no $W\!\perp\!X$ & Full explicit \code{BVMatProject}; \code{DSGHEP} & None & In-order soft + hard (guard) & Invariant $Y$ / No \\
-\addlinespace[2pt]
-Trilinos/\allowbreak Anasazi \cite[lines~1387--1718]{AnasaziLobpcg} & 1~$A$, 1~$B$ ($\le m$ each) & HL $H\!\perp_M\![X,P]$ (SVQB/DGKS) & Full explicit \code{KK,MM}; gen.\ RR & Recovery only if \code{FullOrtho\allowbreak =false} & Hard via \code{SolMgr} & Invariant $Y$ / No \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
+Trilinos/\allowbreak Anasazi~\cite[lines~1387--1718]{AnasaziLobpcg} & 1~$A$, 1~$B$ ($\le m$ each) & HL $H\!\perp_M\![X,P]$ (SVQB/DGKS) & Full explicit \code{KK,MM}; gen.\ RR & Recovery only if \code{FullOrtho\allowbreak =false} & Hard via \code{SolMgr} & Invariant $Y$ / No \\
+\addlinespace[1.0pt]
 PRIMME presets~\cite[lines~462--494]{PRIMMELobpcg} & 1~$A$ ($\le m$ vecs) & Full orthonormal GD+$k$ basis & Explicit orthonormal RR & Managed by GD+$k$ engine & Locking + windowing & Invariant $Y$ / No \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
 PyTorch~\cite[lines~785--1169]{PyTorchLobpcg} & 2~$A$, 2~$B$ ($\le 4m$ each) & \code{ortho}: SVQB + Householder $P$ & Full explicit $S^* A S$; \code{eigh} & None & In-order hard & None / No \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
 CuPy~\cite[lines~469--661]{CuPyLobpcg} & 1~$A$, 1~$B$ ($\le m$ each) & $W\!\perp_B\!X$ + 1-pass \cholqr{} & Sticky explicit (SciPy~1.4); inv.\ Chol. & Single drop-$P$ retry, then error & Out-of-order soft & Invariant $Y$ / No \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
 JAX~\cite[lines~164--457]{JAXLobpcg} & 2~$A$ ($\le 4m$ vecs; $B\!=\!I$) & 2$\times$CGS + 2$\times$SVQB + QR $P$ & Full explicit $S^* A S$; \code{eigh} & Column norm drop ($<0.99$) & Truncation (no lock) & None / No \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
+NGSolve~\cite[lines~129--182]{NGSolveLobpcg} & 2~$A$, 2~$M$ ($4m$ each) & $[X^{(i)},\,$\allowbreak $X^{(i-1)}, W]$ + $M$-GS & Full explicit \code{scipy.\allowbreak linalg.\allowbreak eigh} & None (fixed \code{maxit}) & None & None / No \\
+\addlinespace[1.0pt]
+MAGMA-Sparse~\cite[lines~1--654]{MAGMALobpcg} & 1~$A$ ($\le m$ vecs; $B\!=\!I$) & Cond.\ $W\!\perp\!X$ + GPU QR (FP32 \code{SWAP} bug) & Implicit diag.; host \code{zhegvd} & \code{condestG} drop $P$ (0-idx bug) & Out-of-order soft (1st-res exit) & None / \textbf{Yes} \\
+\addlinespace[1.0pt]
+NVIDIA AmgX~\cite[lines~71--289]{AmgXLobpcg} & 1~$A$ ($m\!=\!1$, largest; $B\!=\!I$) & Unit-norm scaling only; no $W\!\perp\!X$ & Implicit $3\!\times\!3$ diag.; host \code{sygv} & None (precond disabled) & N/A ($m=1$) & None / No \\
+\addlinespace[1.0pt]
 \code{diaglib}~\cite[lines~311--464]{DiaglibLobpcg} & 1~$A$, 1~$B$ ($\le m$ each) & HL shifted \cholqr{} + GS fallback & Explicit $V^* A V$; \code{dsyev} & None (GS fallback) & In-order soft & None / No \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
+ABINIT \code{m\_lobpcg2}~\cite[lines~450--785]{ABINITLobpcg} & 1~$(A,B)$ ($m$ vecs) & Block deflation + 1-pass $B$-\cholqr{} & Explicit \code{EIGENVD} / ScaLAPACK & \code{XWP->XW} drop $P$ on fail / $10^{-27}$ & Block-level (no per-vec lock) & Block inv.\ / Global cached RR \\
+\addlinespace[1.0pt]
 \code{LOBPCGEigen\-solver.jl}~\cite[lines~184--617]{JuliaLOBPCGEigensolver} & 1~$A$, 1~$B$ ($\le m$ each) & HL shifted \cholqr{} + Duersch $P$ + SVD & Explicit $V^* A V$; \code{eigen} & None (SVD fallback) & In-order soft & None / No \\
-\addlinespace[2pt]
+\addlinespace[1.0pt]
 \code{Iterative\-Solvers.jl}~\cite[lines~365--749]{IterativeSolversLobpcg} & 1~$A$, 1~$B$ ($\le m$ each) & 1-pass $B$-\cholqr{}; no $W\!\perp\!X$ & 2007 implicit diag.; gen.\ RR & None & Out-of-order soft & Invariant $Y$ / No \\
+\addlinespace[1.0pt]
+\code{antoine-\allowbreak levitt/\allowbreak LOBPCG} \cite[lines~1--362]{LevittLobpcg} & 1~$A$, 1~$B$ ($\le m$ each) & HL shifted \cholqr{} + \code{drop!} replace & Explicit \code{eigen}; coeff.\ $P$ & Error after 10 Chol.\ tries & In-order soft (guard) & None / No \\
+\addlinespace[1.0pt]
+\code{ndarray-linalg} \cite[lines~1--420]{NdarrayLinalgLobpcg} & 1~$A$ ($\le m$ vecs; $B\!=\!I$) & $W\!\perp\!X$ + 1-pass \cholqr{} (\code{close\_l2}) & Explicit hardcoded \code{true}; \code{eigh} & \code{.or\_else} drop $P$; \code{best\_result} & Out-of-order soft (\code{tol: f32}) & Invariant $Y$ / No \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\subsubsection{\code{hypre} (\code{HYPRE\_lobpcg} and \code{HYPRE\_AME})}
+Audited at commit \code{3688ed64} (2026-12-03~\cite[lines~700--960]{HypreLobpcg}). Integrating the 2007 \blopex{} C solver across \code{hypre}'s MPI and GPU \code{Struct}/\code{SStruct}/\code{ParCSR} interfaces and powering the Auxiliary-space Maxwell Eigensolver (\code{HYPRE\_AME}) as well as MFEM's \code{HypreLOBPCG}/\code{HypreAME} wrappers, \code{hypre} recently added multi-precision runtime dispatch (\code{HYPRE\_MIXED\_PRECISION} in \code{mup\_lobpcg\_functions.c}) supporting \code{float} and \code{double} \code{HYPRE\_Real} builds. Direct inspection confirms, however, that \code{src/krylov/lobpcg.c} still retains the unstabilized 2007 implicit-diagonal core (no $W_{\mathcal{I}} \perp_B X$, no sticky explicit-Gram switch, no final exact Rayleigh--Ritz) and still carries the exact \code{sizeP = 0} indexing flaw of \cref{sec:baseline-2007} (\code{sizeP = 0} at line~783 followed by \code{if (*iterationNumber > 1)} at lines~834 and~875 reading stale \code{gramPAX}/\code{coordPX} entries).
+
+\paragraph{Comparative assessment}
+\code{hypre} pairs one-block-call \lobpcg{} with unmatched MPI/GPU algebraic multigrid (BoomerAMG) and Maxwell (AMS/AME) preconditioning, but retaining the 2007 implicit-diagonal core beneath its newer single/mixed-precision dispatch exposes FP32 builds directly to the implicit-Gram indefiniteness analyzed in \cref{prop:implicit-gram} and the \code{sizeP = 0} corruption path.
+
+\paragraph{Adoption recommendations}
+Adopt \code{hypre}'s multi-precision dispatch layer and BoomerAMG/AMS/AME preconditioner interfaces, and prioritize fixing the \code{sizeP > 0} guard and porting the seven post-2007 safeguards of \cref{sec:post2007-mech} into \code{hypre/src/krylov/lobpcg.c}.
 
 \subsubsection{SLEPc (PETSc native \lobpcg{})}
 Audited at commit \code{1afcbd45} (2026-09-21~\cite[lines~72--80, 180, 198--282, 300--379]{SLEPcLobpcg}; PETSc also separately wraps 2007 C \blopex{} via \code{EPSBLOPEX}). SLEPc orthonormalizes $R$ and $P$ \emph{separately} via \code{BVOrthogonalize} (default DGKS/CGS, lines~331--334) without $W \perp_B X$. To avoid recursive $AX$/$BX$ drift, it makes 2 block $A$-calls per step—\code{BVMatProject(Z, A, Z)} over all $nv \le 3\,bs$ basis vectors plus \code{BVMatMult(X, A, AX)} of width $bs$ (totaling up to $4\,bs$ single-vector applications; analogously 2 block $B$-calls of up to $4\,bs$ vector applications when generalized, lines~180, 353, 357, 378). It solves \code{DSGHEP} without drop-$P$ recovery, aborts if $r_j^* w_j < 0$ when preconditioner checking is active (lines~300--313), combines in-order soft locking with automatic hard locking and guard vectors (\code{restart = 0.9}, lines~72--76, 220--282), supports invariant deflation $Y$, and performs no final exact Rayleigh--Ritz.
@@ -222,6 +245,33 @@ Compared with \cref{alg:modern-lobpcg}, JAX excels on XLA-compiled TPU/GPU workl
 \paragraph{Adoption recommendations}
 Adopt an optional \emph{static-shape, allocation-free execution mode} (masking or padding inactive columns in place rather than dynamically slicing arrays) for JIT/XLA/GPU-graph accelerators where fixed tensor dimensions eliminate kernel-recompilation overhead, along with JAX's \emph{deterministic two-pass CGS + SVQB with strict near-collinear column rejection}~\cite[lines~310--432]{JAXLobpcg} as a branch-light GPU/TPU orthogonalizer option. Do \emph{not} drop $AX$ reuse, preconditioning, or locking in general-purpose solvers.
 
+\subsubsection{NGSolve (\code{python/eigenvalues.py})}
+Audited at commit \code{b508c813} (2026-12-18~\cite[lines~129--182]{NGSolveLobpcg}). NGSolve exposes a concise Python \code{LOBPCG} function driving C++ \code{MultiVector} finite-element operators (\code{mata}, \code{matm}, \code{pre}). Rather than maintaining $P^{(i)} = X^{(i)} - X^{(i-1)}$, it stores $[X^{(i)}, X^{(i-1)}, W^{(i)}]$ directly (lines~172, 179), applies C++ $M$-Gram--Schmidt (\code{vecs.Orthogonalize(matm)}, line~159), recomputes full explicit Gram matrices \code{InnerProduct(vecs, mata * vecs)} and \code{InnerProduct(vecs, matm * vecs)} (2 block $A$-calls and 2 block $M$-calls totaling $4m$ applications each per step), and solves \code{scipy.linalg.eigh} inside a fixed-\code{maxit} loop with no residual stopping criterion, locking, constraints $Y$, or failure recovery.
+
+\paragraph{Comparative assessment}
+While clean as an educational wrapper over C++ FEM multivectors, NGSolve's \code{LOBPCG} incurs $4\times$ the operator cost of \cref{alg:modern-lobpcg}, relies solely on Gram--Schmidt to rescue the progressively collinear $[X^{(i)}, X^{(i-1)}]$ pair, and omits convergence testing, locking, constraints, and error handling.
+
+\paragraph{Adoption recommendations}
+Adopt NGSolve's lightweight \emph{Python-to-C++ \code{MultiVector} operator interoperability} for FEM wrappers, but never use fixed-iteration loops without residual stopping, $4m$-matvec Gram recomputation, or $[X^{(i)}, X^{(i-1)}, W^{(i)}]$ in place of $[X^{(i)}, W^{(i)}, P^{(i)}]$.
+
+\subsubsection{MAGMA-Sparse (\code{magma\_\{s,d,c,z\}lobpcg})}
+Audited at commit \code{c5bb5ce1} (2026-12-17~\cite[lines~1--654]{MAGMALobpcg}). Precision-generated across \code{s}/\code{d}/\code{c}/\code{z} for standard problems ($B = I$), MAGMA-Sparse keeps 1 blocked GPU SpMM ($A$-call, $\le m$ vecs) per iteration, applies conditional $W \perp X$ only when a preconditioner is active (lines~286--291), orthonormalizes via \code{magma\_zgegqr\_gpu}, transfers small implicit-diagonal Gram matrices to the host CPU for \code{lapackf77\_zheev} (\code{condestG} moving-average steepest-descent restart adapted from \code{lobpcg.m} Rev.~4.13, lines~387--391) and \code{lapackf77\_zhegvd}, and—notably—performs \emph{final exact GPU Rayleigh--Ritz postprocessing} (\code{magma\_z\_bspmv\_tuned} + \code{magma\_zheevd\_gpu}, lines~536--572). Direct inspection uncovered three concrete defects: (1)~inside \code{\#if defined(PRECISION\_s)} (lines~296--300, 328--332), \code{SWAP(blockX, dwork)} swaps \code{blockX} with scratch workspace without swapping back, corrupting \code{blockX} in single precision; (2)~\code{condestGmean} (lines~346--351) averages from uninitialized index~0 rather than \code{iter}; and (3)~lines~483--494 exit the main loop as soon as only the \emph{first} residual drops below \code{r0}.
+
+\paragraph{Comparative assessment}
+MAGMA-Sparse pioneered blocked GPU SpMM (\code{SELL-P}) in \lobpcg{} and is the \emph{only} audited competing library besides SciPy and \code{lobpcg.m} that implements both \code{condestG} drop-$P$ restarts and final exact Rayleigh--Ritz postprocessing. However, it omits $B \neq I$, constraints $Y$, and sticky explicit-Gram switching, and suffers from verified source defects in \code{PRECISION\_s}, \code{condestGmean}, and multi-vector termination.
+
+\paragraph{Adoption recommendations}
+Adopt MAGMA-Sparse's \emph{blocked GPU SpMM} and \emph{on-device final exact Rayleigh--Ritz (\code{heevd\_gpu})} in GPU \lobpcg{}, while fixing the \code{PRECISION\_s} swap and all-column convergence bugs, adding sticky scale-aware explicit Gram switching and $B \succ 0$, and removing hardcoded stdout/file I/O.
+
+\subsubsection{NVIDIA AmgX (\code{LOBPCG\_EigenSolver})}
+Audited at commit \code{91a8413e} (2026-07-09~\cite[lines~14, 71--77, 175--289]{AmgXLobpcg}). Direct inspection reveals that AmgX's \code{LOBPCG\_EigenSolver} is strictly a \emph{single-vector ($m = 1$) largest-eigenpair} solver for $B = I$ (\code{m\_subspace\_size(1)} at line~71; \code{FatalError} unless \code{EIG\_LARGEST} at lines~74--77), with AMG/solver preconditioning compiled \emph{out} by default (\code{//\#define AMGX\_LOBPCG\_USE\_SOLVER 1} commented out at line~14). It executes 1 SpMV per step, scales $W$ and $P$ individually without $W \perp X$, assembles an implicit-diagonal $3 \times 3$ Gram pair solved on host CPU via \code{Lapack::sygv} (always selecting \code{Y[2]}, which fails if all eigenvalues are negative on step~0), and leaves \code{solve\_finalize()} empty with no drop-$P$ recovery or constraints $Y$.
+
+\paragraph{Comparative assessment}
+Far narrower and less stable than \cref{alg:modern-lobpcg} or MAGMA-Sparse: single-vector only, largest eigenpair only, unpreconditioned by default, and lacking every post-2007 stabilization safeguard.
+
+\paragraph{Adoption recommendations}
+Do \emph{not} adopt AmgX's \code{lobpcg\_eigensolver.cu} numerical loop; instead leverage AmgX solely as an external GPU algebraic-multigrid preconditioner $T$ beneath a full multi-vector stabilized CUDA \lobpcg{} core.
+
 \subsubsection{\code{diaglib} (Fortran~95)}
 Audited at commit \code{81bf1c29} (2026-09-18~\cite[lines~10--19, 311--464]{DiaglibLobpcg}). Implementing Nottoli et~al.~\cite{Nottoli2023} in Fortran~95, \code{diaglib} preserves one $A$- and one $B$-matvec per iteration with standard dense Rayleigh--Ritz (\code{dsyev}, line~337), shifted iterated \cholqr{} guarded by a Gram--Schmidt fallback whenever Cholesky growth exceeds $10^{10}$ or 3 passes (\code{dgl\_orthogonalizations.f90}, lines~10--19), dual RMS and max-entry residual checks with in-order soft locking (\code{lobpcg\_driver.f90}, lines~279--280, 369--384), explicit finiteness checks (\code{dgl\_check\_finite}, line~334), and shift-aware preconditioning (\code{precnd\_shift}, line~450).
 
@@ -230,6 +280,15 @@ Compared with \cref{alg:modern-lobpcg}, \code{diaglib} achieves tighter basis or
 
 \paragraph{Adoption recommendations}
 Adopt three compact reliability mechanisms from \code{diaglib}~\cite[lines~10--19, 334, 450]{DiaglibLobpcg}: (1)~\emph{growth-monitored fallback from shifted \cholqr{} to modified Gram--Schmidt} (scaling the FP64 threshold \code{max\_growth\_cd} $= 10^{10}$ appropriately for \code{float32}); (2)~\emph{optional eigenvalue-shift injection} passing $-\lambda_j$ (or $-\lambda_{\mathrm{act}}$) into the preconditioner callback for Davidson-style diagonal or block-Jacobi preconditioners; and (3)~\emph{explicit finiteness validation} before every dense LAPACK eigensolve.
+
+\subsubsection{ABINIT (\code{m\_lobpcg2.F90} and \code{m\_xg\_ortho\_RR.F90})}
+Audited at commit \code{edbeb660} (2026-08-07~\cite[lines~450--785]{ABINITLobpcg}). Modernizing ABINIT's three-level MPI plane-wave/PAW DFT solver in Fortran~2003/2008 with OpenMP and GPU offload (\code{ABI\_GPU\_OPENMP}), \code{m\_lobpcg2} computes \code{neigenpairs = nblock * blockdim} sequentially in blocks of width \code{blockdim} at 1 block $(A,B)$-call per inner step, orthogonalizing each active block $X$ and $W$ $B$-orthogonally against prior blocks (\code{lobpcg\_orthoXwrtBlocks}), applying single-pass $B$-\cholqr{} (\code{xg\_Borthonormalize} in \code{m\_xg\_ortho\_RR.F90}) to $[X,W,P]$, solving explicit Rayleigh--Ritz via LAPACK divide-and-conquer (\code{EIGENVD}) or ScaLAPACK (\code{EIGENSLK}), and concluding multi-block runs with a global subspace Rayleigh--Ritz across \code{AllX0} (using cached \code{AllAX0}/\code{AllBX0}, recomputing fresh $AX, BX$ only if \code{ierr /= 0}, lines~730--780). Whenever \code{xg\_Borthonormalize(XWP)} fails or \code{minResidu < 1e-27} (lines~583, 609--629), it cleanly falls back to $[X,W]$ and zeroes $P, AP, BP$.
+
+\paragraph{Comparative assessment}
+ABINIT \code{m\_lobpcg2} excels in three-level MPI+GPU data transposition (\code{xgTransposer}), distributed ScaLAPACK Rayleigh--Ritz, sequential block-windowed deflation, and clean \code{XWP->XW} drop-$P$ recovery at one block call per step. Relative to \cref{alg:modern-lobpcg} and \code{diaglib}, it omits per-vector soft locking within a block, shifted \cholqrtwo{}/MGS fallback when \code{XW} fails, FP32/mixed precision, general non-invariant constraints $Y$, and unconditional fresh-operator final exact Rayleigh--Ritz.
+
+\paragraph{Adoption recommendations}
+Adopt ABINIT's \emph{distributed ScaLAPACK/ELPA Rayleigh--Ritz dispatch}, \emph{layout-transposition abstraction} for MPI+GPU wavefunctions, and \emph{clean \code{XWP->XW} Cholesky-failure drop-$P$ fallback}, while pairing them with shifted \cholqrtwo{}/MGS fallback and precision-scaled thresholds in place of hardcoded \code{1e-27}.
 
 \subsubsection{\code{LOBPCGEigensolver.jl} / \code{DFTK.jl} (Julia)}
 Audited at commit \code{2f5d34c7} (2026-10-28~\cite[lines~184--352, 488--617]{JuliaLOBPCGEigensolver}). Evolving the Julia implementation of Nottoli et~al.~\cite{Nottoli2023}, \code{LOBPCGEigensolver.jl} retains one $A$- and one $B$-matvec per step across generic real/complex CPU and GPU array types, pairs shifted \cholqrtwo{} with cheap a~posteriori growth-factor error bounds (\code{normest(invR)}, \code{estimated\_error = eps * condR\^{}2}, lines~206--254, 299--300) and a polar SVD fallback (\code{U * V'}, lines~220--225, 302--309), adopts Duersch's orthogonal $P$-update (\code{get\_new\_P\_duersch}, lines~347--352), exposes a per-iteration preconditioner-update hook (\code{precondprep!}, line~568), and enforces in-order soft locking (lines~489--505).
@@ -249,8 +308,26 @@ Numerically, \code{IterativeSolvers.jl} inherits all finite-precision failure mo
 \paragraph{Adoption recommendations}
 Adopt its \emph{preallocated workspace and stateful iterator API} (\code{LOBPCGIterator} / in-place \code{lobpcg!}~\cite[lines~31, 117--175]{IterativeSolversLobpcg})—including reuse of precomputed constraint products ($BY$, $AY$, $TQ_C$)—so callers in outer SCF, time-stepping, or continuation loops avoid repeated memory allocations and retain full step-by-step control. Do \emph{not} adopt its unstabilized 2007 numerical core.
 
+\subsubsection{\code{antoine-levitt/LOBPCG} (Julia)}
+Audited at commit \code{a8d6a053} (2021-06-06~\cite[lines~1--362]{LevittLobpcg}). This standalone 362-line Julia research code is the direct precursor to \code{DFTK.jl}/\code{LOBPCGEigensolver.jl} and \code{diaglib}. Maintaining 1 block $A$-call and 1 block $B$-call per step for generic real/complex types, it introduces shifted iterated \cholqr{} (\code{safe\_cholesky}, $\alpha = 100\varepsilon \times 10$ up to 10 retries, lines~19--51), the \code{normest(invR)} growth-factor stopping check (line~92), \code{drop!} randomization of near-zero columns below $2\varepsilon$ (lines~103--113), in-order soft locking with guard count \code{m\_to\_check}, coefficient-space orthogonal $P$-extraction \code{cP = ortho(cX - e, cX, cX)}, and single-pass $B$-\cholqr{} for $B \neq I$ (lines~344--352), throwing an error after 10 Cholesky tries without MGS/SVD fallback, constraints $Y$, or final exact Rayleigh--Ritz.
+
+\paragraph{Comparative assessment}
+Valuable as the clean algorithmic prototype from which \code{LOBPCGEigensolver.jl} evolved; notably, its explicit \code{drop!} randomization of collapsed columns is mathematically safer than \code{LOBPCGEigensolver.jl}'s later blind polar $U V^*$ fallback, though it still uses explicit \code{inv(R)} (line~74) and lacks generalized explicit-Gram safeguards, constraints $Y$, and final exact Rayleigh--Ritz.
+
+\paragraph{Adoption recommendations}
+Adopt its \emph{explicit detection and fresh replacement of rank-collapsed columns (\code{drop!})} in preference to blind polar $U V^*$, while using triangular solves (\code{trsm}) instead of \code{inv(R)} and adding MGS/rank-revealing SVD fallback.
+
+\subsubsection{Rust \code{ndarray-linalg} (\code{ndarray\_linalg::lobpcg})}
+Audited at commit \code{19232cc3} (2026-06-02~\cite[lines~1--617]{NdarrayLinalgLobpcg}). Inspired by SciPy~1.4--1.10, Rust's \code{ndarray-linalg} provides 1-block-call standard ($B = I$) \lobpcg{} alongside high-level \code{TruncatedEig} and \code{TruncatedSvd} builders, explicit $W_{\mathcal{I}} \perp X$ (line~255), single-pass \cholqr{} (\code{orthonormalize}), automatic drop-$P$ fallback via \code{.or\_else} (lines~346--365), \code{best\_result} tracking, invariant $Y$-deflation, and a strongly typed \code{LobpcgResult::\{Ok, Err(vals, vecs, rnorm, err), NoResult\}} return enum. Direct inspection uncovered four important limitations: (1)~the trait bound \code{A: Float} (line~140) and unconjugated \code{.t()} restrict it to \emph{real} \code{f32}/\code{f64} and $B = I$ only; (2)~\code{explicit\_gram\_flag = true} is hardcoded at line~206 (rendering the SciPy-1.4 threshold check at lines~265--276 dead code); (3)~the stopping tolerance parameter is typed \code{tol: f32} (line~148), truncating FP64 tolerances; and (4)~\code{orthonormalize} executes a \code{close\_l2(..., 1e-5)} panic assertion on every Cholesky step (lines~105--109) while \code{apply\_constraints} calls \code{unwrap()} on rank-deficient $Y$ (lines~85, 177), with no \code{condestG} monitor or final exact Rayleigh--Ritz.
+
+\paragraph{Comparative assessment}
+Offers the cleanest compile-time memory safety and typed partial-result error API (\code{LobpcgResult}) among all sixteen audited libraries, plus ergonomic \code{TruncatedSvd} integration, while trailing \cref{alg:modern-lobpcg} on generalized $B \succ 0$, complex arithmetic, FP64 tolerance precision, panic-free Cholesky handling, consistent off-diagonal Gram assembly, non-invariant $Y$, and final exact Rayleigh--Ritz.
+
+\paragraph{Adoption recommendations}
+Adopt Rust's \emph{strongly typed \code{LobpcgResult} enum} (carrying best partial iterates safely on error) and \emph{\code{TruncatedSvd} front-end} across next-generation \lobpcg{} APIs; in Rust itself, replace \code{tol: f32} with \code{tol: A::Real}, remove \code{close\_l2}/\code{unwrap()} panics, and add complex Hermitian, $B \succ 0$, \code{condestG}, non-invariant $Y$, and final exact Rayleigh--Ritz support.
+
 \paragraph{Cross-cutting summary}
-Three cross-cutting patterns emerge from \cref{tab:competing-codes}: (1)~while SciPy, \code{lobpcg.m}, Anasazi, PRIMME, CuPy, \code{diaglib}, \code{LOBPCGEigen\allowbreak solver.jl}, and \code{Iterative\allowbreak Solvers.jl} maintain 1 block $A$-call ($\le m$ single-vector applications) per iteration, SLEPc, PyTorch, and JAX make 2 block $A$-calls (widths $\le 3m$ and $m$, totaling up to $4m$ vector applications) per step to recompute explicit operator projections and avoid recursive drift; (2)~none of the nine competing open-source codes implements final exact Rayleigh--Ritz postprocessing or general non-$(A,B)$-invariant linear constraints $Y$; and (3)~only SciPy, \code{lobpcg.m}, and (partially) CuPy pair one-block-call efficiency with sticky explicit-Gram switching for native \code{float32} and mixed-precision solves.
+Three cross-cutting patterns emerge from \cref{tab:competing-codes}: (1)~twelve of the sixteen competing open-source codes (\code{hypre}, Anasazi, PRIMME, CuPy, MAGMA-Sparse, AmgX, \code{diaglib}, ABINIT, \code{Iterative}\-\code{Solvers.jl}, \code{LOBPCG}\-\code{Eigensolver.jl}, \code{antoine-levitt/}\allowbreak\code{LOBPCG}, and \code{ndarray-linalg}) preserve 1 block $A$-call ($\le m$ single-vector applications, or $m=1$ in AmgX) per iteration, whereas four (SLEPc, PyTorch, JAX, and NGSolve) make 2 block $A$-calls totaling up to $4m$ (or $4\,bs$) vector applications per step to recompute explicit operator projections; (2)~among all sixteen competing codes, only MAGMA-Sparse performs fresh-operator final exact Rayleigh--Ritz postprocessing (and ABINIT performs a cached global subspace RR across blocks), while \emph{none} implements general non-$(A,B)$-invariant linear constraints $Y$; and (3)~only SciPy, \code{lobpcg.m}, (partially) CuPy, and (hardcoded-on, real-$B=I$-only) \code{ndarray-linalg} pair one-block-call efficiency with explicit-Gram \code{float32} execution, whereas \code{hypre}'s multi-precision dispatch still wraps the unstabilized 2007 core and MAGMA-Sparse's \code{PRECISION\_s} path contains a verified \code{SWAP(blockX, dwork)} bug.
 
 \subsection{Architectural synthesis}
 \label{sec:lit-synthesis}

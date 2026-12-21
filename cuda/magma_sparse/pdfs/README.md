@@ -1,0 +1,11 @@
+# PDFs — MAGMA-Sparse (`magma_{s,d,c,z}lobpcg`) (`cuda/magma_sparse/pdfs/`)
+
+Open-access / CC-licensed / author-owned / public-domain PDFs may be committed directly in this folder. Publisher-copyrighted or arXiv non-exclusive-license PDFs are stored strictly in git-ignored `local_pdfs/` (see [`../../../CONTRIBUTING.md`](../../../CONTRIBUTING.md)).
+
+## Committed Open-Access / Public-Domain PDFs
+
+- *(None committed; see DOIs/URLs in [`../README.md`](../README.md) or git-ignored `local_pdfs/` below.)*
+
+## Local-Only Reference PDFs (`local_pdfs/`, git-ignored)
+
+- *(None currently archived locally.)*

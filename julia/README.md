@@ -1,42 +1,36 @@
 # Julia LOBPCG Implementations (`julia/`)
 
-Pure-Julia generic CPU and GPU implementations, test suites, benchmarks, and source-code audits for **LOBPCG**.
+Pure-Julia generic CPU and GPU implementations, test suites, benchmarks, and direct source-code audits for **LOBPCG**.
 
 ## Directory Structure
 
 ```text
 julia/
-├── README.md        # This overview, 2-codebase Julia audit, and adoption roadmap
-├── src/             # Julia reference / uLOBPCG modules and iterator interfaces
-├── tests/           # Float32/Float64/Complex/GPU/constraint unit and regression tests
-├── benchmarks/      # Julia CPU & GPU (CuArray/ROCArray) benchmark suites
-├── docs/            # Direct source-code audits (LOBPCGEigensolver.jl, IterativeSolvers.jl)
-├── papers/          # Papers connected to Julia LOBPCG (Nottoli et al. 2023 / DFTK.jl)
-└── pdfs/            # Open-access manuscripts & git-ignored local_pdfs/
+├── README.md               # This overview, 3-codebase Julia comparison matrix, and adoption roadmap
+├── src/                    # Unified uLOBPCG Julia reference modules and iterator interfaces
+├── tests/                  # Unified uLOBPCG Float32/Float64/Complex/GPU/constraint tests
+├── benchmarks/             # Julia CPU & GPU (`CuArray`/`ROCArray`) benchmark suites
+├── docs/                   # Direct source-code audits across all 3 Julia codebases
+├── papers/                 # Papers connected to Julia LOBPCG (Nottoli et al. 2023 / DFTK.jl)
+├── pdfs/                   # Language-level open-access PDFs & git-ignored local_pdfs/
+├── lobpcgeigensolver_jl/   # `JuliaMolSim/LOBPCGEigensolver.jl` (used by `DFTK.jl`)
+├── iterativesolvers_jl/    # `JuliaLinearAlgebra/IterativeSolvers.jl` (`src/lobpcg.jl`)
+└── antoine_levitt_lobpcg/  # `antoine-levitt/LOBPCG` (`lobpcg.jl`, precursor to DFTK/LOBPCGEigensolver.jl)
 ```
+
+*(Every implementation subdirectory uses the uniform layout `src/`, `tests/`, `benchmarks/`, `docs/`, `papers/`, `pdfs/`.)*
 
 ## Audited Open-Source Implementations
 
-### 1. `LOBPCGEigensolver.jl` (used by `DFTK.jl`)
-- **Repository**: [`JuliaMolSim/LOBPCGEigensolver.jl`](https://github.com/JuliaMolSim/LOBPCGEigensolver.jl/blob/2f5d34c7/src/lobpcg_impl.jl) (audited at commit `2f5d34c7`, 2026-10-28, lines 184–352, 488–617).
-- **Key Authors / Maintainers**: Antoine Levitt ([`@antoine-levitt`](https://github.com/antoine-levitt)), Michael F. Herbst ([`@mfherbst`](https://github.com/mfherbst)), Augustin Bussy ([`@abussy`](https://github.com/abussy)); paper co-authors Tommaso Nottoli ([`@tnottoli`](https://github.com/tnottoli)), Ivan Giannì ([`@i-gianni`](https://github.com/i-gianni)), Filippo Lipparini ([`@filippolipparini`](https://github.com/filippolipparini)).
-- **Publication Heritage**: Evolves the Julia implementation of Nottoli, Giannì, Levitt, & Lipparini (2023), *Theor. Chem. Acc.* 142(8):69, DOI [`10.1007/s00214-023-03010-y`](https://doi.org/10.1007/s00214-023-03010-y).
-- **Architecture**: **1 block $A$-call, 1 block $B$-call ($\le m$ vecs each)** across generic real/complex CPU and GPU array types (`Array`, `CuArray`, `ROCArray`); Hetmaniuk–Lehoucq shifted CholeskyQR2 paired with cheap *a posteriori* growth-factor error bounds (`normest(invR)`, `estimated_error = eps * condR^2`, lines 206–254, 299–300); polar SVD fallback (`U * V'`, lines 220–225, 302–309); Duersch et al.'s orthogonal $P$-update in coefficient space (`get_new_P_duersch`, lines 347–352); per-iteration preconditioner refresh hook (`precondprep!`, line 568); in-order soft locking (lines 489–505).
-- **Limitations & Critical Caveat**:
-  - **Polar SVD fallback (`U * V'`) on rank-deficient blocks**: Replacing near-zero singular values with $1$ via $U V^*$ amplifies numerical noise and can inject arbitrary directions outside the original column space; rank-revealing SVD or pivoted-QR truncation (dropping or explicitly replacing deficient directions) should be used instead.
-  - Omits linear constraints $Y$, sticky explicit-Gram generalized fallback, drop-$P$ restarts, and final exact Rayleigh--Ritz, instead throwing an error at lines 575–578 if vector normalization drifts beyond $\sqrt{\varepsilon}$.
+| Implementation | Audited Commit & Date | Key Authors / Maintainers | Op. Cost / Iter (calls / vecs) | Basis Ortho. | Gram / RR & Precision | Constraints $Y$ / Final Exact RR |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [**`LOBPCGEigensolver.jl`**](lobpcgeigensolver_jl/README.md) | `JuliaMolSim/LOBPCGEigensolver.jl` [`2f5d34c7`](https://github.com/JuliaMolSim/LOBPCGEigensolver.jl/commit/2f5d34c7) (2026-10-28; [PDF](lobpcgeigensolver_jl/pdfs/nottoli2023_tca_oa_ccby4.pdf)) | `@antoine-levitt`, `@mfherbst`, `@abussy`, `@tnottoli`, `@i-gianni`, `@filippolipparini` | 1 $A$, 1 $B$ ($\le m$ each) | HL shifted CholeskyQR2 + `normest(invR)` + Duersch $P$ + **polar SVD `U*V'` caveat** | Explicit $V^* A V$ + `eigen`; `precondprep!` hook; drift abort $> \sqrt{\varepsilon}$; generic CPU/GPU | None / No |
+| [**`IterativeSolvers.jl`**](iterativesolvers_jl/README.md) | `JuliaLinearAlgebra/IterativeSolvers.jl` [`06269bd0`](https://github.com/JuliaLinearAlgebra/IterativeSolvers.jl/commit/06269bd0) (2019-01-15) | `@mohdibntarek`, `@lostella` | 1 $A$, 1 $B$ ($\le m$ each) | 2007 BLOPEX 1-pass $B$-CholeskyQR; no $W \perp_B X$ | 2007 implicit diag.; earliest verified `Float32`/`ComplexF32` tests (unstabilized); stateful `LOBPCGIterator` / `Blocks` | Invariant `Constraint` (precomputed $BY$) / No |
+| [**`antoine-levitt/LOBPCG`**](antoine_levitt_lobpcg/README.md) | `antoine-levitt/LOBPCG` [`a8d6a053`](https://github.com/antoine-levitt/LOBPCG/commit/a8d6a053) (2021-06-06, `lobpcg.jl`) | `@antoine-levitt` | 1 $A$, 1 $B$ ($\le m$ each) | HL shifted iterated CholeskyQR + `normest(invR)` + `drop!` random replace (1-pass gen. $B$) | Explicit `eigen(Hermitian(X'AX))`; `cP = ortho(cX - e, cX, cX)`; generic real/complex | None / No |
 
-### 2. `IterativeSolvers.jl` (`src/lobpcg.jl`)
-- **Repository**: [`JuliaLinearAlgebra/IterativeSolvers.jl`](https://github.com/JuliaLinearAlgebra/IterativeSolvers.jl/blob/06269bd0/src/lobpcg.jl) (audited at commit `06269bd0`, 2019-01-15, lines 31, 117–175, 365–749; `test/lobpcg.jl` lines 31–43).
-- **Key Authors / Maintainers**: Mohamed Tarek ([`@mohdibntarek`](https://github.com/mohdibntarek), primary author of `src/lobpcg.jl`), Lorenzo Stella ([`@lostella`](https://github.com/lostella)).
-- **Historical Priority Note**: Through Julia's generic type system, `test/lobpcg.jl` lines 31–43 already exercised `Float32` and `ComplexF32` LOBPCG test cases by **2019-01-15**—five months prior to `lobpcg.m` Revision 4.17 (2019-06-13) and SciPy 1.4.0 (2019-08-09)—albeit over an unstabilized 2007-style implicit-diagonal core without `float32`-specific explicit-Gram stabilization.
-- **Architecture**: **1 block $A$-call, 1 block $B$-call ($\le m$ vecs each)**; numerically follows the 2007 BLOPEX implicit-diagonal template (single-pass $B$-CholeskyQR, no $W \perp_B X$, no explicit-Gram switch, no drop-$P$ recovery, no final exact RR); supports invariant $Y$ via a `Constraint` wrapper accepting precomputed $BY$ (lines 144–175).
-- **Software Design Highlight**: Exposes a clean zero-allocation stateful iterator and preallocated workspace API (`LOBPCGIterator`, in-place `lobpcg!`, `Blocks` workspace, lines 31, 117–143).
+## Comparative Assessment & Adoption Roadmap for `uLOBPCG`
 
-## Comparative Assessment & Adoption Recommendations for `uLOBPCG`
-
-1. **Combine the best of both Julia designs with `lobpcg.m` Rev. 4.19 safeguards**:
-   - Adopt `IterativeSolvers.jl`'s **preallocated workspace and stateful iterator API** (`LOBPCGIterator` / `lobpcg!`, reusing precomputed constraint products $BY, AY, TQ_C$) for zero-allocation SCF and continuation loops.
-   - Adopt `LOBPCGEigensolver.jl`'s **cheap `normest(invR)` orthogonality estimator**, **Duersch coefficient-space $P$-update** (`get_new_P_duersch`), and **per-step `precondprep!` hook**.
-   - **Replace polar $U V^*$** with **rank-revealing SVD or pivoted-QR truncation** that explicitly detects rank deficiency and drops or replaces deficient columns safely.
-   - **Replace the hard normalization-drift abort** (`lines 575–578`) with an automatic $AX/BX$ refresh plus final exact Rayleigh--Ritz postprocessing, and add sticky scale-aware explicit Gram switching for `Float32`/`ComplexF32` plus unified non-invariant linear constraints $Y$.
+1. **Combine Julia's best architectural primitives with `lobpcg.m` Rev. 4.19's seven safeguards**:
+   - Adopt `IterativeSolvers.jl`'s **zero-allocation `LOBPCGIterator` / `lobpcg!` / `Blocks` workspace API** (caching $Q_C, Y, AY, TQ_C$ for non-invariant constraints).
+   - Adopt `LOBPCGEigensolver.jl`'s **cheap `normest(invR)` orthogonality estimator**, **Duersch coefficient-space $P$-update**, and **per-step `precondprep!` hook**, plus `antoine-levitt/LOBPCG`'s **`drop!` column replacement** on rank collapse.
+   - **Replace polar $U V^*$** with **rank-revealing SVD or pivoted-QR truncation** and **replace the hard drift abort** with automatic $AX/BX$ refresh + sticky scale-aware explicit Gram switching for `Float32`/`ComplexF32` + unified non-invariant constraints $Y$ + final exact Rayleigh--Ritz.
