@@ -22,7 +22,7 @@ rust/
 
 | Implementation | Audited Commit & Date | Key Authors / Maintainers | Op. Cost / Iter (calls / vecs) | Basis Ortho. | Gram / RR & Precision | Constraints $Y$ / Final Exact RR |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [**`ndarray-linalg::lobpcg`**](ndarray_linalg/README.md) | `rust-ndarray/ndarray-linalg` [`19232cc3`](https://github.com/rust-ndarray/ndarray-linalg/commit/19232cc3) (2026-06-02, `lobpcg.rs` L1–617) | `@bytesnake`, `@termoshtt` | 1 $A$ ($\le m$ vecs; **$B = I$ only**) | $W \perp X$ + 1-pass CholeskyQR (w/ `close_l2` assert L105) | **`explicit_gram_flag = true` hardcoded L206**; LAPACK `eigh` + `.or_else` drop $P$; **real `f32`/`f64` only** (`tol: f32`!) | Invariant $Y$ / No (returns `best_result`) |
+| [**`ndarray-linalg::lobpcg`**](ndarray_linalg/README.md) | `rust-ndarray/ndarray-linalg` [`19232cc3`](https://github.com/rust-ndarray/ndarray-linalg/commit/19232cc3) (2026-06-02, `lobpcg.rs` L1–617) | `@bytesnake`, `@termoshtt` | 1 $A$ ($\le m$ vecs; **$B = I$ only**) | $W \perp X$ + 1-pass CholeskyQR (w/ `close_l2` assert L106) | **`explicit_gram_flag = true` hardcoded L212**; LAPACK `eigh` + `.or_else` drop $P$; **real `f32`/`f64` only** (`tol: f32`; `iter==0` returns `Ok`!) | Invariant $Y$ (`unwrap` panics) / No (returns `best_result`) |
 
 ### Emerging Pure-Rust Linear Algebra Backends
 - Modern pure-Rust SIMD crates such as **`faer`** and **`sprs`** eliminate external C/Fortran LAPACK build dependencies and are ideal backends for a standalone `ulobpcg` Rust crate.

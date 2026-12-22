@@ -30,7 +30,7 @@ Commit / Release Date & Repository / Revision & Milestone relevant to this study
 
 \begin{table}[htbp]
 \centering
-\caption{Chronological source provenance of the sixteen competing open-source \lobpcg{} repositories directly audited in \cref{sec:competing-codes}.}
+\caption{Chronological source provenance of the twenty competing open-source \lobpcg{} repositories directly audited in \cref{sec:competing-codes}.}
 \label{tab:provenance-competing}
 \scriptsize
 \setlength{\tabcolsep}{3pt}
@@ -38,22 +38,26 @@ Commit / Release Date & Repository / Revision & Milestone relevant to this study
 \toprule
 Commit Date & Repository / Revision & Audited source files and key architectural findings \\
 \midrule
-2019-01-15 & \code{IterativeSolvers.jl} \code{06269bd0}~\cite{IterativeSolversLobpcg} & Audited \code{src/lobpcg.jl} (2007-style implicit diagonals and single-pass $B$-\cholqr{}) and \code{test/lobpcg.jl} lines~31--43 (\code{Float32}/\code{ComplexF32} generic tests). \\
-2021-01-18 & \code{primme} \code{e5d75807}~\cite{PRIMMELobpcg} & Audited \code{src/eigs/primme\_interface.c}: \code{PRIMME\_LOBPCG\_OrthoBasis} and \code{\_Window} presets. \\
-2021-06-06 & \code{antoine-levitt/\allowbreak LOBPCG} \code{a8d6a053}~\cite{LevittLobpcg} & Audited Julia \code{lobpcg.jl}: shifted iterated \cholqr{}, \code{normest(invR)}, and \code{drop!} column replacement (precursor to \code{LOBPCGEigensolver.jl}). \\
-2024-06-24 & \code{Trilinos/Anasazi} \code{7af7f4c8}~\cite{AnasaziLobpcg} & Audited \code{AnasaziLOBPCG.hpp} and \code{AnasaziLOBPCGSolMgr.hpp}: default \code{Full Ortho}, explicit Gram matrices, hard locking. \\
-2025-06-05 & \code{cupy} \code{216394dc}~\cite{CuPyLobpcg} & Audited \code{cupyx/scipy/sparse/linalg/\_lobpcg.py}: GPU port mirroring SciPy~1.4 era. \\
-2026-05-07 & \code{jax} \code{ee6cce56}~\cite{JAXLobpcg} & Audited \code{jax/experimental/sparse/linalg.py}: always-orthonormal \code{lobpcg\_standard} without locking. \\
-2026-06-02 & \code{ndarray-linalg} \code{19232cc3}~\cite{NdarrayLinalgLobpcg} & Audited Rust \code{src/lobpcg/lobpcg.rs}: real \code{f32}/\code{f64}, $B=I$, hardcoded explicit Gram, \code{tol: f32}, \code{LobpcgResult}. \\
+2012 & \code{sparse-eigensolvers-java} (\code{01.1})~\cite{JavaLobpcg} & Audited \code{Lobpcg.java} (MTJ/netlib-java \code{DSYGV}, $W\!\perp_B\!X$, dead \code{restartFlag}, \code{null} \code{gramXBR}, mixed Gram, \code{Math.pow} \& \code{System.exit} bugs). \\
+2018 & \code{PHAML} v1.20.0~\cite{PHAMLLobpcg} & Audited \code{src/slepc\_interf\_real.F90}: calls SLEPc \code{EPSBLOPEX} (\code{EPS\_GHEP}, \code{EPS\_SMALLEST\_REAL}, AMR \code{EPSSetInitialSpace}). \\
+2019-01-15 & \code{IterativeSolvers.jl} \code{06269bd0}~\cite{IterativeSolversLobpcg} & Audited \code{src/lobpcg.jl} (2007 implicit diag., mixed Gram, custom \code{rdiv!}, \code{Constraint} \code{update!} bug) and \code{test/lobpcg.jl} L31--43 (\code{Float32}/\code{ComplexF32}). \\
+2019-05-28 & \code{cuGraph}/\code{nvGRAPH} \code{63c41109}~\cite{cuGraphLobpcg} & Audited \code{cpp/src/nvgraph/lobpcg.cu} (deleted \code{bc08c673}, 2020-04-21): \code{max\_kappa=(sp)?4:8}, SVD-RR (PSD only), double \code{Y'*Q}, col-$(k-1)$ stop. \\
+2020-07-31 & \code{ACE-Molecule} \code{ab80aeea}~\cite{ACEMoleculeLobpcg} & Audited \code{AnasazimodifiedLOBPCG.hpp}, \code{AnasazimodifiedSVQBOrthoManager.hpp}, \code{Pure\_Diagonalize.cpp}: Trilinos 12 fork + GPU + \code{10*eps\_*maxLambda} SVQB drop. \\
+2021-01-18 & \code{primme} \code{e5d75807}~\cite{PRIMMELobpcg} & Audited \code{primme\_interface.c}, \code{main\_iter.c}, \code{ortho.c}, \code{solve\_projection.c}, \code{restart.c}: \code{PRIMME\_LOBPCG\_OrthoBasis} and \code{\_Window}. \\
+2021-06-06 & \code{antoine-levitt/\allowbreak LOBPCG} \code{a8d6a053}~\cite{LevittLobpcg} & Audited Julia \code{lobpcg.jl}: shifted iterated \cholqr{}, \code{normest(invR)}, explicit \code{inv(R)}, \code{drop!} randomization. \\
+2024-06-24 & \code{Trilinos/Anasazi} \code{7af7f4c8}~\cite{AnasaziLobpcg} & Audited \code{AnasaziLOBPCG.hpp} and \code{AnasaziLOBPCGSolMgr.hpp}: default \code{Full Ortho}, explicit Gram matrices, \code{0.1*tol} hard locking. \\
+2025-06-05 & \code{cupy} \code{216394dc}~\cite{CuPyLobpcg} & Audited \code{cupyx/scipy/sparse/linalg/\_lobpcg.py}: SciPy~1.4 port; missing \code{abs()} in \code{.max()}, missing \code{.conj()} + \code{inv}, hardcoded \code{1e-15}, \code{maxiter+1}. \\
+2026-05-07 & \code{jax} \code{ee6cce56}~\cite{JAXLobpcg} & Audited \code{jax/experimental/sparse/linalg.py}: static-shape \code{lobpcg\_standard}, \code{\_extend\_basis}, \code{reltol} missing \code{abs(theta)}. \\
+2026-06-02 & \code{ndarray-linalg} \code{19232cc3}~\cite{NdarrayLinalgLobpcg} & Audited Rust \code{src/lobpcg/lobpcg.rs}: real \code{f32}/\code{f64}, $B=I$, hardcoded explicit Gram, \code{tol: f32}, \code{iter==0} returns \code{Ok}, \code{close\_l2}/\code{unwrap} panics. \\
 2026-07-09 & \code{NVIDIA/AMGX} \code{91a8413e}~\cite{AmgXLobpcg} & Audited \code{src/eigensolvers/lobpcg\_eigensolver.cu}: $m=1$ largest-only, preconditioning disabled by default, implicit $3 \times 3$ \code{sygv}. \\
-2026-07-29 & \code{pytorch} \code{ff41e4ae}~\cite{PyTorchLobpcg} & Audited \code{torch/\_lobpcg.py}: Duersch-style \code{method="ortho"} and \code{method="basic"} with autograd. \\
-2026-08-07 & \code{abinit} \code{edbeb660}~\cite{ABINITLobpcg} & Audited \code{src/48\_diago/m\_lobpcg2.F90} and \code{src/45\_xgTools/m\_xg\_ortho\_RR.F90}: 3-level MPI+GPU, block deflation, \code{XWP->XW} drop $P$. \\
-2026-09-18 & \code{diaglib} \code{81bf1c29}~\cite{DiaglibLobpcg} & Audited \code{lobpcg\_driver.f90} and \code{dgl\_orthogonalizations.f90}: shifted \cholqrtwo{} with Gram--Schmidt fallback. \\
-2026-09-21 & \code{slepc} \code{1afcbd45}~\cite{SLEPcLobpcg} & Audited \code{src/eps/impls/cg/lobpcg/lobpcg.c}: native SLEPc \lobpcg{} with full \code{BVMatProject} and guard-vector hard locking. \\
-2026-10-28 & \code{LOBPCGEigensolver.jl} \code{2f5d34c7}~\cite{JuliaLOBPCGEigensolver} & Audited \code{src/lobpcg\_impl.jl} (used by \code{DFTK.jl}): shifted \cholqrtwo{} + SVD fallback and Duersch $P$-update. \\
-2026-12-03 & \code{hypre} \code{3688ed64}~\cite{HypreLobpcg} & Audited \code{src/krylov/lobpcg.c} and \code{mup\_lobpcg\_functions.c}: \code{HYPRE\_MIXED\_PRECISION} dispatch over 2007 core (retains \code{sizeP=0} flaw). \\
-2026-12-17 & \code{magma} \code{c5bb5ce1}~\cite{MAGMALobpcg} & Audited \code{sparse/src/zlobpcg.cpp}: blocked GPU SpMM, \code{condestG} drop $P$, final exact GPU RR, verified \code{PRECISION\_s} \code{SWAP} bug. \\
-2026-12-18 & \code{NGSolve} \code{b508c813}~\cite{NGSolveLobpcg} & Audited \code{python/eigenvalues.py} lines~129--182: $[X^{(i)}, X^{(i-1)}, W^{(i)}]$ + C++ $M$-GS, $4m$ ops/step, fixed \code{maxit}. \\
+2026-07-29 & \code{pytorch} \code{ff41e4ae}~\cite{PyTorchLobpcg} & Audited \code{torch/\_lobpcg.py}: \code{method="ortho"} ignores \code{iK} and skips step-0 \code{self.E}; \code{\_update\_basic} $P$ bug; swapped \code{tau\_drop}/\code{tau\_replace}. \\
+2026-08-07 & \code{abinit} \code{edbeb660}~\cite{ABINITLobpcg} & Audited \code{src/48\_diago/m\_lobpcg2.F90} and \code{m\_xg\_ortho\_RR.F90}: 3-level MPI+GPU, block deflation, \code{XWP->XW} drop $P$. \\
+2026-09-18 & \code{diaglib} \code{81bf1c29}~\cite{DiaglibLobpcg} & Audited \code{lobpcg\_driver.f90} and \code{dgl\_orthogonalizations.f90}: shifted \cholqrtwo{} with growth-monitored Kahan--Parlett MGS fallback. \\
+2026-09-21 & \code{slepc} \code{1afcbd45}~\cite{SLEPcLobpcg} & Audited native \code{src/eps/impls/cg/lobpcg/lobpcg.c} (full \code{BVMatProject}, guard-vector hard locking) and \code{external/blopex/blopex.c}. \\
+2026-10-28 & \code{LOBPCGEigensolver.jl} \code{2f5d34c7}~\cite{JuliaLOBPCGEigensolver} & Audited \code{src/lobpcg\_impl.jl} (used by \code{DFTK.jl}): shifted \cholqrtwo{} + polar \code{U*V'} fallback, Duersch $P$-update, drift hard error. \\
+2026-12-03 & \code{hypre} \code{3688ed64}~\cite{HypreLobpcg} & Audited \code{src/krylov/lobpcg.c}, \code{mup\_lobpcg\_functions.c}, \code{src/parcsr\_ls/ame.c}: mixed dispatch over 2007 core (retains \code{sizeP=0} flaw). \\
+2026-12-17 & \code{magma} \code{c5bb5ce1}~\cite{MAGMALobpcg} & Audited \code{sparse/src/zlobpcg.cpp}: blocked GPU SpMM, \code{condestG} drop $P$, final exact GPU RR, \code{PRECISION\_s} \code{SWAP} \& col-0 exit bugs. \\
+2026-12-18 & \code{NGSolve} \code{b508c813}~\cite{NGSolveLobpcg} & Audited \code{python/eigenvalues.py} L129--182: $[X^{(i)}, X^{(i-1)}, W^{(i)}]$ + C++ $M$-GS, $4m$ ops/step, fixed \code{maxit}. \\
 \bottomrule
 \end{tabular}
 \end{table}

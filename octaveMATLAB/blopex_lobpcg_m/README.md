@@ -1,62 +1,50 @@
-# BLOPEX `lobpcg.m` (Revisions 4.13–4.19, MATLAB & GNU Octave)
+# BLOPEX `lobpcg.m` (MATLAB & GNU Octave)
 
-> Canonical reference MATLAB and GNU Octave production implementation of stabilized LOBPCG, pairing one-block-call efficiency with all seven post-2007 stabilization safeguards, verified uniform `single` and mixed-precision execution, and unified non-$(A,B)$-invariant linear constraints.
+*(Part of [`octaveMATLAB/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`octaveMATLAB/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`lobpcg/blopex`](https://github.com/lobpcg/blopex) (`blopex_tools/matlab/lobpcg/lobpcg.m`) |
-| **Audited Revision / Reference** | Rev. 4.13 ([`6563c5c`](https://github.com/lobpcg/blopex/commit/6563c5cb0353a4fa671061e1cba7f79aadcf6fcc), 2011-10-16 / 2019-06-10) → Rev. 4.17 ([`bba92da`](https://github.com/lobpcg/blopex/commit/bba92da1112930a06396a2f38fa2fa486e6c7930), 2019-06-13) → Rev. 4.19 ([`e590ec1`](https://github.com/lobpcg/blopex/commit/e590ec1ff5b6ca4a74731df056cc5dbf083eb06f), [`f1c6afd`](https://github.com/lobpcg/blopex/commit/f1c6afda5e135c710ee9d32835d180ce24477e4d), [`5edda1d`](https://github.com/lobpcg/blopex/commit/5edda1d3b1a14d88db944eb6a1708595c6e40d4f), 2026-12-16; paper-audited working-tree snapshot SHA-256 `060014fb91d250db`; active development continues on `lobpcg/blopex`) |
-| **Key Authors / Maintainers** | Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)); early explicit-Gram credit to Garrett Moran (Rev. 4.13) |
-| **License** | MIT / BSD-style (see `lobpcg/blopex`) |
-| **Primary Publication(s)** | A. V. Knyazev (2026), *Toward Efficient and Stable LOBPCG* ([`../../docs/paper/main.pdf`](../../docs/paper/main.pdf)); A. V. Knyazev (2026), *Non-Invariant Linear Constraints in LOBPCG* (in `lobpcg/blopex`) |
+| **Source / Revision** | [`lobpcg/blopex`](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m) audited at commit [`f1c6afd`](https://github.com/lobpcg/blopex/commit/f1c6afda5e135c710ee9d32835d180ce24477e4d) (2026-12-16, Rev. 4.19, 1,494 lines); historical milestones Rev. 4.13 ([`6563c5c`](https://github.com/lobpcg/blopex/commit/6563c5cb0353a4fa671061e1cba7f79aadcf6fcc), 2011-10-16) and Rev. 4.17 ([`bba92da`](https://github.com/lobpcg/blopex/commit/bba92da1112930a06396a2f38fa2fa486e6c7930), 2019-06-13); post-`f1c6afd` working-tree snapshot SHA-256 `060014fb91d250db` (active external editing continues on `lobpcg/blopex`) |
+| **Authors / Maintainers** | Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)); early explicit-Gram suggestion by Garrett Moran (Rev. 4.13) |
+| **License** | MIT / BSD-style |
+| **Primary Publication(s)** | A. V. Knyazev (2026), *Toward Efficient and Stable LOBPCG* ([`../../docs/paper/main.pdf`](../../docs/paper/main.pdf)); A. V. Knyazev (2026), *Non-Invariant Linear Constraints in LOBPCG* |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-blopex_lobpcg_m/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest $m$ eigenpairs of standard ($A x = \lambda x$) and generalized ($A x = \lambda B x$, $B = B^* \succ 0$) Hermitian pencils; real and complex `double` (FP64), `single` (FP32), and mixed-precision operators/preconditioners ([L971–L977](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L971-L977)).
+- **Trial Subspace & Operator Cost/Iter**: Three-block subspace $[X, W_{\mathcal{I}}, P_{\mathcal{I}}]$ with recursive updates $X \gets X C_X + P$, $\widehat{AX} \gets \widehat{AX} C_X + \widehat{AP}$, $\widehat{BX} \gets \widehat{BX} C_X + \widehat{BP}$ ([L1256–L1289](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1256-L1289)). Costs **1 block $A$-call** ([L956–L961](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L956-L961)) and **1 block $B$-call** ([L898–L903](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L898-L903)) of width $|\mathcal{I}| \le m$ per iteration.
+- **Preconditioning, Residual, Stopping & Locking**: Computes recursive residual $R = \widehat{AX} - \widehat{BX}\operatorname{diag}(\lambda)$ ([L753–L764](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L753-L764)), applies dual constraint projection when $Y \neq \emptyset$ ([L802–L825](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L802-L825)), checks Euclidean norms $\|r_j\|_2 \le \tau$ with monotonic out-of-order soft locking `activeMask = (residualNorms > residualTolerance) & activeMask` (supports $\tau \le 0$ for forced iterations, [L833–L838](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L833-L838)), and applies preconditioner $T$ (or Schur-complement constrained preconditioner $P_T T P_T^*$, [L848–L865](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L848-L865)).
+- **Orthogonalization & Basis Selection**: Explicit $B$-orthogonalization $W_{\mathcal{I}} \gets W_{\mathcal{I}} - X(\widehat{BX}^* W_{\mathcal{I}})$ ([L872–L878](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L872-L878)), followed by single-pass $B$-CholeskyQR (`chol` + right solve `/`) separately on $W_{\mathcal{I}}$ ([L884–L920](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L884-L920)) and $P_{\mathcal{I}}$ ([L1026–L1062](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1026-L1062)).
+- **Gram Assembly & Rayleigh--Ritz**: Sticky eigenvalue-scale-aware explicit-Gram switch `explicitGramFlag = explicitGramFlag || ~any(residualNorms > myeps^0.6 * max(1, max(abs(lambda))))` with `myeps = 1` for real/complex `single` `blockVectorAR` ([L971–L983](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L971-L983)). Assembles consistent off-diagonal $A$-Gram blocks `blockVectorAX' * W`, `blockVectorAX' * P`, and `(AW)' * P` ([L999–L1000](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L999-L1000), [L1115–L1119](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1115-L1119)) and solves generalized Rayleigh--Ritz via explicit Cholesky reduction `rayleigh_ritz(gramA, cholGramB, blockSize)` (`chol` once, symmetrized $R_B^{-*} G_A R_B^{-1}$, `eig`, back-solve $R_B^{-1} Z_m$, avoiding MATLAB/Octave silent QZ fallback, [L1195–L1198](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1195-L1198), [L1248](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1248), [L1481–L1494](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1481-L1494)).
+- **Stabilization, Restarts & Failure Recovery**: Two-attempt `cond_try = 1:2` loop ([L1112–L1237](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1112-L1237)) triggering steepest-descent drop-$P$ restart (`restart = 1`) on $P$-Cholesky failure ([L1038–L1040](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1038-L1040)), non-finite/non-PD `gramB` ([L1195–L1210](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1195-L1210)), or precision-scaled `condestG = log10(cond(gramB)) + 1` moving-average exceedance (`condScale = log10(eps(class(gramB)))/log10(eps)`, [L1212–L1235](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1212-L1235)); post-`f1c6afd` snapshot caps `condestG` at $-\log_{10}(\varepsilon_{\mathrm{mach}}) + 1$ and checks `gramPAP` skew-Hermitian drift. Graceful `break` if `[X W]` fails ([L1239–L1244](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1239-L1244)).
+- **Linear Constraints $Y$ & Final Postprocessing**: Unified non-$(A,B)$-invariant linear constraints $Y^* B x = 0$ via CholeskyQR2 bases for $Y$ and $Q_C = \operatorname{orth}(BY)$ ([L456–L545](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L456-L545)), two-pass zero-matvec constraint-drift projections on $W_{\mathcal{I}}, P_{\mathcal{I}}, X$ and cached $A/B$ products ([L922–L952](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L922-L952), [L1064–L1108](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1064-L1108), [L1290–L1324](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1290-L1324)). Performs final exact Rayleigh--Ritz with fresh $A X, B X$, recomputes projected residuals, and sets truthful `failureFlag` ([L1341–L1447](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L1341-L1447)).
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard ($B = I$) and generalized ($B = B^* \succ 0$); real and complex `double` (FP64), `single` (FP32), and mixed-precision operators/preconditioners; MATLAB `codistributed` arrays. |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $B$-call** ($\le m$ single-vector applications each) via recursive $\widehat{AX}, \widehat{BX}$ updates. |
-| **Basis & Orthogonalization** | Explicit $W_{\mathcal{I}} \perp_B X$ projection followed by single-pass $B$-CholeskyQR on $W_{\mathcal{I}}$ and $P_{\mathcal{I}}$ (two-pass CholeskyQR2 + DGKS for constraint bases $Y, Q_C$). |
-| **Gram Assembly & Rayleigh--Ritz** | Sticky eigenvalue-scale-aware explicit-Gram switch ($\max_j \|r_j\|_2 \le \max(1, \max_j |\lambda_j|)\,\varepsilon_{\mathrm{eff}}^{0.6}$ with $\varepsilon_{\mathrm{eff}}=1$ in real/complex `single`); consistent off-diagonal Gram assembly ($\widehat{AX}^* W_{\mathcal{I}}, \widehat{AX}^* P_{\mathcal{I}}, (AW_{\mathcal{I}})^* P_{\mathcal{I}}$); explicit Cholesky Rayleigh--Ritz helper (`rayleigh_ritz`) avoiding silent QZ fallback. |
-| **Locking & Stopping** | Out-of-order soft locking via Euclidean (or dual-projected) residual norm $\|r_j\|_2 \le \tau$; supports $\tau \le 0$ for forced-iteration attainable-accuracy studies. |
-| **Failure Recovery & Restarts** | Precision-scaled capped `condestG` moving-average monitor ($\gamma_i = \min(\log_{10}(\kappa_2(\widehat{G}_B)), -\log_{10}(\varepsilon_{\mathrm{mach}})) + 1$) triggering steepest-descent drop-$P$ restarts; graceful exit on non-PD/non-finite Gram matrices. |
-| **Constraints $Y$ & Final Exact RR** | **Unified non-$(A,B)$-invariant linear constraints $Y^* B x = 0$** (dual projection $P_C$, symmetric Schur-complement preconditioner $P_T T P_T^*$, zero-matvec drift control); **Yes** — final exact Rayleigh--Ritz postprocessing with truthful `failureFlag`. |
-| **Parallelism & API** | MATLAB R2026b (incl. Parallel Computing Toolbox `codistributed`, multithreaded MKL) and GNU Octave 10.2.0 (OpenBLAS); accepts dense/sparse matrices, function handles, and character names. |
+### Architectural and Numerical Improvements
+- Add an **on-demand rank-revealing orthogonalization fallback** (`svqbDrop` or shifted CholeskyQR2 with MGS/pivoted-QR column drop/replacement) triggered only when single-pass $B$-CholeskyQR on $W_{\mathcal{I}}$ or $P_{\mathcal{I}}$ fails at large block sizes ($m \ge 100$) or severe $\kappa_2(B) \gg 10^4$, instead of immediately aborting on $W_{\mathcal{I}}$ Cholesky failure ([L915–L919](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m#L915-L919)).
+- Add **condition-triggered operator refreshes** ($AX \gets A X, BX \gets B X, AP_{\mathcal{I}} \gets A P_{\mathcal{I}}, BP_{\mathcal{I}} \gets B P_{\mathcal{I}}$) before dropping $P_{\mathcal{I}}$ when drift causes `gramB` ill-conditioning or skew-Hermiticity, preserving conjugate directions.
+- Track **`bestblockVectorX`** (minimum-residual iterate) across iterations so an unexpected mid-run stagnation or ill-conditioned exit returns the best achieved iterate before final exact Rayleigh--Ritz.
+- Check for **non-Hermitian Gram matrices** (beyond `gramPAP`) and emit explicit diagnostics when user-supplied $A$ or $B$ violates symmetry.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- **`largest` option** (selecting largest eigenvalues without manually negating $A$).
+- **Automatic dense `eig` fallback** for small effective dimension $n - s < 5m$ (with constraint support via projected dense problem).
+- **Tighter locking tolerance (`0.1 * tol`), optional in-order locking with guard vectors, and windowed block-size decoupling** (`blockSize < nev`) for large `nev` or degenerate clusters.
+- **Optional backward-stable scale-invariant stopping criterion** ($\|r_j\|_2 / (\|x_j\|_2 (\|A\| + |\theta_j|\|B\|)) \le \tau$) alongside absolute Euclidean norms.
+- **Stateful workspace / iterator interface** and **per-iteration preconditioner-update hook** (`precondprep!`) for SCF/continuation loops.
 
-- Verified 1,000-iteration uniform `single` stability at $\tau = 0$ on $125{,}000$-DOF 3-D Laplacians (including multiplicity-6 clusters) using standard FP32 BLAS.
-- Consistent off-diagonal Gram assembly ($\widehat{AX}^* W_{\mathcal{I}}$ paired with $\widehat{AX}^* P_{\mathcal{I}}$) avoids the mixed-assembly spurious Ritz-value instability analyzed in Proposition A.2 of *Toward Efficient and Stable LOBPCG*.
-- Single-pass $B$-CholeskyQR on $W_{\mathcal{I}}$ can still lose rank at very large block sizes ($m \ge 100$) or severe $\kappa_2(B) \gg 10^4$, and out-of-order soft locking can leave tiny postprocessed drift slightly above $\tau$ on degenerate spectra (e.g., $50^3$ Laplacian at $\tau = 10^{-8}$).
-- Lacks SciPy's automatic dense `eig` fallback for tiny $n - s < 5m$ and explicit non-Hermitian Gram warnings.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Serves as the canonical production reference alongside SciPy. Compared with all 16 directly audited competing open-source implementations, `lobpcg.m` Rev. 4.19 is currently the only codebase combining one-block-call operator cost, all seven post-2007 stabilization mechanisms, verified real/complex `single` stability, explicit Cholesky Rayleigh--Ritz (no silent QZ fallback), final exact Rayleigh--Ritz with truthful convergence flagging, and general non-$(A,B)$-invariant linear constraints $Y$.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Retain `lobpcg.m` Rev. 4.19 as the core blueprint for `uLOBPCG`, while augmenting it with: (1) an on-demand rank-revealing fallback (`svqbDrop` or shifted CholeskyQR2 + MGS / rank-revealing SVD) triggered only when single-pass $B$-CholeskyQR fails; (2) optional tighter locking margin ($0.1\tau$, Anasazi), in-order locking with guard vectors (Duersch/SLEPc), and scale-invariant stopping; and (3) condition-triggered operator refreshes ($AX, BX, AP, BP$) that preserve $P_{\mathcal{I}}$ rather than dropping conjugate directions.
+- **Adopt in both Python and Octave/MATLAB prototypes**: Use `lobpcg.m` Rev. 4.19 as the **primary baseline core** — specifically its 1-block-call recursive loop, explicit $W_{\mathcal{I}} \perp_B X$, sticky scale-aware explicit-Gram switch covering both real and complex FP32, consistent off-diagonal Gram assembly (`AX'*W`, `AX'*P`, `(AW)'*P`), explicit Cholesky Rayleigh--Ritz (`rayleigh_ritz`, never silent QZ), precision-scaled capped `condestG` monitor, unified non-$(A,B)$-invariant linear constraints $Y$, and final exact Rayleigh--Ritz with truthful convergence flagging.
+- **Python prototype specifics**: Port the unified non-invariant constraints $Y$ (`scipy#27265`), consistent off-diagonal Gram assembly, `complex64` explicit-Gram trigger, and capped `condestG` into Python via NumPy/SciPy (and Array API for GPU portability), replacing MATLAB's sparse-vs-dense `issparse` branches with clean array-protocol dispatch.
+- **Octave/MATLAB prototype specifics**: Keep single-file MATLAB/Octave parity (no toolbox-only dependencies), layer in optional rank-revealing fallback, `bestblockVectorX` tracking, `largest`, and small-$n$ dense fallback without regressing `codistributed` or `single` compatibility.
+- **Do not adopt**: Leaving single-pass CholeskyQR failure on $W_{\mathcal{I}}$ as an unrecoverable `break` without first attempting rank-revealing truncation or refresh.
 
 ## References & PDFs
 
 - Andrew V. Knyazev (2026), *Toward Efficient and Stable LOBPCG* ([`../../docs/paper/main.pdf`](../../docs/paper/main.pdf)).
-- Upstream source: [`lobpcg/blopex`](https://github.com/lobpcg/blopex/blob/master/blopex_tools/matlab/lobpcg/lobpcg.m) (MATLAB sources remain in `lobpcg/blopex` while external edits continue).
+- Upstream source: [`lobpcg.m` (`f1c6afd`)](https://github.com/lobpcg/blopex/blob/f1c6afda5e135c710ee9d32835d180ce24477e4d/blopex_tools/matlab/lobpcg/lobpcg.m).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

@@ -1,60 +1,45 @@
 # BLOPEX Reference C (`blopex_abstract/krylov/lobpcg.c`)
 
-> Foundational 2007 abstract-multivector C implementation of LOBPCG published in *SIAM J. Sci. Comput.* (2007), integrated into `hypre` and wrapped in `PETSc`/`SLEPc` (`EPSBLOPEX`); serves as the baseline against which post-2007 stability improvements are measured.
+*(Part of [`c/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`c/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`lobpcg/blopex`](https://github.com/lobpcg/blopex/blob/master/blopex_abstract/krylov/lobpcg.c) |
-| **Audited Revision / Reference** | 2007 baseline (`blopex_abstract/krylov/lobpcg.c`, lines 717–754, 898–1201; repository HEAD [`83b9896d`](https://github.com/lobpcg/blopex/commit/83b9896d), 2026-12-21) |
-| **Key Authors / Maintainers** | Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)), Merico E. Argentati, Ilya Lashuk, Evgueni E. Ovtchinnikov ([`@evgueni-ovtchinnikov`](https://github.com/evgueni-ovtchinnikov)) |
-| **License** | MIT / LGPL (see `lobpcg/blopex`) |
-| **Primary Publication(s)** | A. V. Knyazev, M. E. Argentati, I. Lashuk, & E. E. Ovtchinnikov, *Block Locally Optimal Preconditioned Eigenvalue Xolvers (BLOPEX) in hypre and PETSc*, *SIAM J. Sci. Comput.* 29(5):2224–2239 (2007), DOI [`10.1137/060661624`](https://doi.org/10.1137/060661624) (`arXiv:0705.2626v1`) |
+| **Source / Revision** | [`lobpcg/blopex`](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c) audited at commit [`83b9896d`](https://github.com/lobpcg/blopex/commit/83b9896d) (2026-12-21, 1,388 lines; reflects 2007 BLOPEX baseline) |
+| **Authors / Maintainers** | Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)), Merico E. Argentati, Ilya Lashuk, Evgueni E. Ovtchinnikov ([`@evgueni-ovtchinnikov`](https://github.com/evgueni-ovtchinnikov)) |
+| **License** | MIT / LGPL |
+| **Primary Publication(s)** | A. V. Knyazev, M. E. Argentati, I. Lashuk, & E. E. Ovtchinnikov (2007), *SIAM J. Sci. Comput.* 29(5):2224–2239, DOI [`10.1137/060661624`](https://doi.org/10.1137/060661624) (`arXiv:0705.2626v1`) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-blopex_c/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest $m$ eigenpairs of standard ($B = I$) and generalized ($B = B^* \succ 0$) Hermitian pencils in real or complex IEEE `double` (FP64) via `lobpcg_solve_double` / `lobpcg_solve_complex` dispatching to generic `lobpcg_solve` ([L335–L505](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L335-L505)).
+- **Trial Subspace & Operator Cost/Iter**: Three-block $[X, W_{\mathcal{I}}, P_{\mathcal{I}}]$ with recursive $X, \widehat{AX}, \widehat{BX}$ updates ([L1185–L1245](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1185-L1245)). Costs **1 block $A$-call** ([L1042](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1042)) and **1 block $B$-call** ([L1022](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1022)) of width $|\mathcal{I}| \le m$ per iteration.
+- **Preconditioning, Residual, Stopping & Locking**: Recursive residual $R = \widehat{AX} - \widehat{BX}\operatorname{diag}(\lambda)$ ([L1274–L1290](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1274-L1290)); out-of-order soft locking (`activeMask`, [L269–L295](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L269-L295), [L968–L986](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L968-L986)); applies preconditioner `operatorT` to active residuals ([L991](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L991)).
+- **Orthogonalization & Basis Selection**: Single-pass $B$-CholeskyQR (`lobpcg_MultiVectorImplicitQR`, [L194–L260](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L194-L260)) separately on $W_{\mathcal{I}}$ ([L1027](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1027)) and $P_{\mathcal{I}}$ ([L1054](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1054)). **Omits** explicit $W_{\mathcal{I}} \perp_B X$ projection.
+- **Gram Assembly & Rayleigh--Ritz**: Always fills **implicit diagonal blocks** ($\operatorname{diag}(\lambda)$ in `gramXAX`; $I$ in `gramXBX`, `gramRBR`, `gramPBP`, [L1101–L1158](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1101-L1158)), assembling `gramRAX = R'*AX`, `gramPAX = P'*AX`, `gramPAR = P'*AR`, `gramRBX = R'*BX`, `gramPBX = P'*BX`, `gramPBR = P'*BR` ([L1106–L1155](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1106-L1155)). Solves generalized RR via LAPACK `dsygv`/`zhegv` (`lobpcg_solveGEVP` / `zlobpcg_solveGEVP`, [L64–L190](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L64-L190), [L1168](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1168)).
+- **Stabilization, Restarts & Failure Recovery**: No `explicitGramFlag`, no `condestG` monitor, no operator refresh. **Critical `sizeP = 0` indexing bug**: when $P$-Cholesky fails, sets `sizeP = 0` ([L1062](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1062)) and shrinks `sizeA = lastR` ([L1084](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1084)), yet subsequent `if (*iterationNumber > 1)` guards ([L1122](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1122), [L1189](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1189)) still select and multiply `gramPAX`/`coordPX` out of stale buffer entries, silently corrupting $P$ and $X$!
+- **Linear Constraints $Y$ & Final Postprocessing**: Invariant linear constraints $Y$ only ($V \gets V - Y(Y^*BY)^{-1}(BY)^* V$ applied to $X^{(0)}$ and $W_{\mathcal{I}}$, [L712–L754](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L712-L754), [L1005–L1012](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1005-L1012)); **no** final exact Rayleigh--Ritz.
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard ($B = I$) and generalized ($B = B^* \succ 0$); real and complex IEEE `double` (FP64) only. |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $B$-call** ($\le m$ single-vector apps each) via recursive $AX/BX$ updates. |
-| **Basis & Orthogonalization** | Single-pass $B$-CholeskyQR (`lobpcg_MultiVectorImplicitQR`); **omits** explicit $W_{\mathcal{I}} \perp_B X$ projection. |
-| **Gram Assembly & Rayleigh--Ritz** | Always uses **implicit diagonal Gram blocks** (`Lambda`, `I`); solves generalized RR via LAPACK `dsygv`/`zhegv`. |
-| **Locking & Stopping** | Out-of-order soft locking (`activeMask`); Euclidean residual norm against absolute and relative tolerances. |
-| **Failure Recovery & Restarts** | No `explicitGramFlag`, no `condestG` monitor, no operator refresh; contains an **undocumented `sizeP = 0` indexing flaw** on Cholesky failure of $P$. |
-| **Constraints $Y$ & Final Exact RR** | Invariant linear constraints $Y$ only ($W_{\mathcal{I}} \gets W_{\mathcal{I}} - Y(Y^* B Y)^{-1}(BY)^* W_{\mathcal{I}}$, lines 717–754, 997–1010); **No** final exact Rayleigh--Ritz. |
-| **Parallelism & API** | Data-structure-agnostic `mv_InterfaceInterpreter` supporting serial, MPI (`hypre`, `PETSc`), and MEX (`blopex_matlab`) multivectors. |
+### Architectural and Numerical Improvements
+- **Fix the `sizeP = 0` corruption bug immediately**: Change `if (*iterationNumber > 1)` at [L1122](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1122) and [L1189](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c#L1189) to `if (sizeP > 0)`.
+- **Port all seven post-2007 stabilization mechanisms** from `lobpcg.m` Rev. 4.19: explicit $W_{\mathcal{I}} \perp_B X$, sticky eigenvalue-scale-aware explicit-Gram switching, explicit Cholesky Rayleigh--Ritz with drop-$P$ recovery, precision-scaled capped `condestG` moving-average restarts, graceful exit, and final exact Rayleigh--Ritz with fresh $AX, BX$.
+- **Add on-demand rank-revealing fallback** when `lobpcg_MultiVectorImplicitQR` fails on $W_{\mathcal{I}}$.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- Single-precision (`float` / `float complex`) and mixed-precision execution.
+- Unified non-$(A,B)$-invariant linear constraints $Y$.
+- `largest` eigenvalue selection, `bestblockVectorX` tracking, and windowed block-size decoupling.
 
-- **Undocumented `sizeP = 0` indexing bug** (Section 2.1 of *Toward Efficient and Stable LOBPCG*): when Cholesky of $P_{\mathcal{I}}^* \widehat{BP}_{\mathcal{I}}$ fails, `lobpcg.c` sets `sizeP = 0` (lines 1062, 1080) and falls back to $[X, W_{\mathcal{I}}]$, `solveGEVP` overwrites `exitFlag = 0` (line 1170), and subsequent `if (*iterationNumber > 1)` branches (lines 1125, 1191–1201) read stale `gramPAX`/`coordPX` entries, silently corrupting $P$ and $X$.
-- Omitting $W_{\mathcal{I}} \perp_B X$ and explicit diagonal Gram assembly exposes $\widehat{G}_B^{\mathrm{imp}}$ to indefiniteness (Proposition A.1), causing premature failure in `float32`, tight-tolerance FP64, or large-block solves.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Established the classic 1-matvec-per-iteration abstract-multivector paradigm still emulated across HPC libraries, but predates all seven post-2007 stabilization mechanisms of SciPy and `lobpcg.m` Rev. 4.19.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Preserve BLOPEX's **data-structure-agnostic multivector interpreter interface**, immediately fix the `sizeP = 0` bug (`if (sizeP > 0)` instead of `if (*iterationNumber > 1)`), and modernize the C core with all seven post-2007 safeguards, `float`/`double`/complex precision generics, and unified non-invariant constraints $Y$.
+- **Adopt in Python & Octave/MATLAB prototypes**: Retain only the 2007 BLOPEX **1-block-call recursive loop** and **consistent `R'*AX`, `P'*AX`, `P'*AR` off-diagonal Gram convention** (which `lobpcg.m` Rev. 4.19 preserved while SciPy diverged on `X'*AR`).
+- **Do not adopt**: Omitting $W_{\mathcal{I}} \perp_B X$, permanent implicit diagonal Gram blocks, `if (iterationNumber > 1)` instead of `if (sizeP > 0)`, or omitting final exact Rayleigh--Ritz.
 
 ## References & PDFs
 
-- Knyazev, Argentati, Lashuk, & Ovtchinnikov (2007), DOI [`10.1137/060661624`](https://doi.org/10.1137/060661624).
-- Local open-access PDF (author-owned arXiv): [`pdfs/knyazev2007_blopex_arxiv_0705.2626.pdf`](pdfs/knyazev2007_blopex_arxiv_0705.2626.pdf).
+- Upstream source: [`blopex_abstract/krylov/lobpcg.c` (`83b9896d`)](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_abstract/krylov/lobpcg.c).
+- Local open-access PDF: [`pdfs/knyazev2007_blopex_arxiv_0705.2626.pdf`](pdfs/knyazev2007_blopex_arxiv_0705.2626.pdf).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

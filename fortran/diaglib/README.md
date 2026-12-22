@@ -1,60 +1,49 @@
-# `diaglib` (Fortran 95, interfaced with CFOUR)
+# `diaglib` (Fortran 95, CFOUR Interface)
 
-> Parameter-lean Fortran 95 Hetmaniuk--Lehoucq LOBPCG library designed for tight-tolerance quantum chemistry (Full-CI and CASSCF), featuring shifted iterated CholeskyQR2 with growth-monitored modified Gram--Schmidt fallback, explicit finiteness validation, and eigenvalue-shift preconditioner injection.
+*(Part of [`fortran/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`fortran/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`Molecolab-Pisa/diaglib`](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90) (`lobpcg_driver.f90`, `dgl_orthogonalizations.f90`) |
-| **Audited Revision / Reference** | Audited at commit [`81bf1c29`](https://github.com/Molecolab-Pisa/diaglib/commit/81bf1c29) (2026-09-18, lines 10–19, 279–280, 311–464) |
-| **Key Authors / Maintainers** | Tommaso Nottoli ([`@tnottoli`](https://github.com/tnottoli)), Ivan Giannì ([`@i-gianni`](https://github.com/i-gianni), primary committer), Antoine Levitt ([`@antoine-levitt`](https://github.com/antoine-levitt)), Filippo Lipparini ([`@filippolipparini`](https://github.com/filippolipparini)), Felix Broecker ([`@FelixBroecker`](https://github.com/FelixBroecker)) |
+| **Source / Revision** | [`Molecolab-Pisa/diaglib`](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90) audited at commit [`81bf1c29`](https://github.com/Molecolab-Pisa/diaglib/commit/81bf1c29) (2026-09-18; `lobpcg_driver.f90` 571 lines, [`dgl_orthogonalizations.f90`](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90) 823 lines) |
+| **Authors / Maintainers** | Tommaso Nottoli ([`@tnottoli`](https://github.com/tnottoli)), Ivan Giannì ([`@i-gianni`](https://github.com/i-gianni)), Antoine Levitt ([`@antoine-levitt`](https://github.com/antoine-levitt)), Filippo Lipparini ([`@filippolipparini`](https://github.com/filippolipparini)), Felix Broecker ([`@FelixBroecker`](https://github.com/FelixBroecker)) |
 | **License** | LGPL-3.0 |
-| **Primary Publication(s)** | T. Nottoli, I. Giannì, A. Levitt, & F. Lipparini, *A Robust, Open-Source Implementation of the Locally Optimal Block Preconditioned Conjugate Gradient for Large Eigenvalue Problems in Quantum Chemistry*, *Theor. Chem. Acc.* 142(8):69 (2023), DOI [`10.1007/s00214-023-03010-y`](https://doi.org/10.1007/s00214-023-03010-y) (`arXiv:2305.06668v1`) |
+| **Primary Publication(s)** | T. Nottoli, I. Giannì, A. Levitt, & F. Lipparini (2023), *Theor. Chem. Acc.* 142(8):69, DOI [`10.1007/s00214-023-03010-y`](https://doi.org/10.1007/s00214-023-03010-y) (`arXiv:2305.06668v1`) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-diaglib/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest `n_eig` eigenpairs of standard ($B = I$) and generalized ($B = B^T \succ 0$) **real `double precision` (FP64)** symmetric pencils (`lobpcg_driver.f90`).
+- **Trial Subspace & Operator Cost/Iter**: Mutually orthonormal Hetmaniuk--Lehoucq 3-block basis $V = [X, W_{\mathcal{I}}, P_{\mathcal{I}}]$ with orthogonal basis updates for $AX, BX$. Costs **1 block $A$-call and 1 block $B$-call** ($\le n_{\mathrm{act}}$ vector apps) per iteration.
+- **Preconditioning, Residual, Stopping & Locking**: Supports optional per-root eigenvalue-shift injection (`precnd_shift`, passing $-\lambda_j$ into `precnd`, [`lobpcg_driver.f90` L35](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L35), [L262](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L262), [L450](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L450)). Checks dual RMS and max-entry residual norms with in-order soft locking ([L279–L280](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L279-L280), [L355–L384](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L355-L384)).
+- **Orthogonalization & Basis Selection**:
+  - Standard path (`ortho_vs_x` / `orthonormalize_vs_x`, [`dgl_orthogonalizations.f90` L694–L821](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L694-L821)): Mutually orthogonalizes $W_{\mathcal{I}} \perp [X, P_{\mathcal{I}}]$ via **shifted iterated CholeskyQR2** (`ortho_cd`: diagonal scaling, `dpotrf`, adaptive shift $\max(\varepsilon \alpha, \tau_{\mathrm{ortho}})$ starting at $\alpha = 100$ multiplying by $10$, `dtrtri`, cheap triangular norm bound `norm_est`, stopping when $\varepsilon\,\kappa(L)^2 < \tau_{\mathrm{ortho}} = 2\varepsilon_{\mathrm{mach}}$ with no shift, [L8](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L8), [L219–L410](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L219-L410)).
+  - **Growth-monitored MGS fallback (`gs_fallback`)**: Whenever `ortho_cd` fails, `linv_norm > max_growth_cd` ($10^{10}$, [L10](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L10)), a vector collapses to roundoff, or 3 passes fail to converge, switches to two-pass Kahan--Parlett Gram--Schmidt (`keep_ratio = 0.5`) replacing numerically dependent columns with random vectors ([L523–L631](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L523-L631), [L779–L815](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L779-L815)).
+  - Generalized path (`b_ortho_vs_x` + `b_ortho`): projects $B$-orthogonally against $[X, P]$ ([`lobpcg_driver.f90` L456](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L456)), then applies **single-pass** $B$-CholeskyQR `b_ortho` ([`lobpcg_driver.f90` L318](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L318), [`dgl_orthogonalizations.f90` L84–L200](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L84-L200)).
+  - Extracts orthogonal $P$ implicitly in coefficient space via `ortho_vs_x(ld_current, n_max, n_act, u_x, u_p)` ([`lobpcg_driver.f90` L562](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L562)).
+- **Gram Assembly & Rayleigh--Ritz**: Explicit projected $V^T A V$ guarded by `dgl_check_finite` and solved via standard dense LAPACK `dsyev` ([`lobpcg_driver.f90` L334–L342](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90#L334-L342)).
+- **Stabilization, Restarts & Failure Recovery**: Uses `gs_fallback` on Cholesky growth; **no** steepest-descent drop-$P$ recovery if `b_ortho` or `dsyev` fails, and **no** operator-drift refresh.
+- **Linear Constraints $Y$ & Final Postprocessing**: **None** (no linear constraints $Y$; no final exact Rayleigh--Ritz).
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard ($B = I$) and generalized ($B = B^* \succ 0$); **real `float64` (`double precision`) only**. |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $B$-call** ($\le m$ single-vector apps each) via orthogonal basis rotations. |
-| **Basis & Orthogonalization** | Hetmaniuk--Lehoucq mutually orthogonal $V = [X, W, P]$ with single tolerance $\tau_{\mathrm{ortho}} = 2\varepsilon_{\mathrm{mach}}$; shifted iterated CholeskyQR2 ($\alpha = 100\varepsilon_{\mathrm{mach}} \times 10$ per retry, $\le 4$ passes) with **automatic modified Gram--Schmidt fallback** whenever Cholesky growth exceeds `max_growth_cd = 1e10` or 3 passes (`dgl_orthogonalizations.f90`, lines 10–19). Generalized path uses single-pass $B$-CholeskyQR (`b_ortho`, line 318). |
-| **Gram Assembly & Rayleigh--Ritz** | Explicit $V^* A V$ solved via standard dense LAPACK `dsyev` (line 337); guarded by explicit finiteness checks (`dgl_check_finite`, line 334). |
-| **Locking & Stopping** | Dual RMS and max-entry residual convergence checks (`lobpcg_driver.f90`, lines 279–280) with in-order soft locking (lines 369–384). |
-| **Failure Recovery & Restarts** | Gram--Schmidt fallback on Cholesky growth; **no** steepest-descent drop-$P$ recovery or operator-drift refresh. |
-| **Constraints $Y$ & Final Exact RR** | **None** (no linear constraints $Y$); **No** final exact Rayleigh--Ritz. |
-| **Parallelism & API** | Clean Fortran 95 matrix-free callback API (interfaced with CFOUR), OpenMP/BLAS-3, supporting eigenvalue-shift injection (`precnd_shift`, line 450) for Davidson-style diagonal preconditioners. |
+### Architectural and Numerical Improvements
+- **Harden generalized `b_ortho` ([L84–L200](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L84-L200))**: Replace single-pass generalized $B$-CholeskyQR with shifted $B$-CholeskyQR2 + $B$-MGS fallback (or drop-$P$ generalized RR fallback) when $\kappa_2(B)$ is large.
+- **Add steepest-descent drop-$P$ recovery, condition-triggered $AX/BX$ refresh, and final exact Rayleigh--Ritz** so recursive drift cannot corrupt tight-tolerance solutions.
+- **Scale `max_growth_cd = 1e10`** ([L10](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90#L10)) to $\varepsilon_{\mathrm{mach}}^{-1/2}$ if extending to `real32`.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- Complex Hermitian (`complex(dp)`) and single/mixed precision (`real(sp)`).
+- Linear constraints $Y$ (invariant and non-invariant) and `largest` eigenvalue selection.
+- `bestblockVectorX` tracking and windowed block-size decoupling.
 
-- Cut Full-CI water memory from 356 GB (Davidson) to 55 GB ($n = 1.84 \times 10^7, m = 50$) and beat Davidson iteration counts on non-diagonally-dominant CASSCF Hessians.
-- Cleanest audited Fortran LOBPCG orthogonalizer, but limited to real FP64, single-pass generalized `b_ortho`, no constraints $Y$, no drop-$P$ restarts, and no final exact RR.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Achieves tighter basis orthogonality than single-pass CholeskyQR on tight-tolerance standard quantum-chemistry problems at 1 block call/iter, while trailing `lobpcg.m` Rev. 4.19 in complex/FP32 support, generalized-pencil robustness, linear constraints $Y$, and final exact Rayleigh--Ritz.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Adopt `diaglib`'s **growth-monitored shifted CholeskyQR2 → modified Gram--Schmidt fallback** (scaling `max_growth_cd` for FP32), **eigenvalue-shift injection (`precnd_shift`)**, and **pre-LAPACK finiteness checks (`dgl_check_finite`)** inside `uLOBPCG`.
+- **Adopt in both Python and Octave/MATLAB prototypes**: Adopt `diaglib`'s **growth-monitored shifted CholeskyQR2 $\to$ two-pass MGS fallback** (with precision-scaled `max_growth_cd = O(eps^(-1/2))`) as the on-demand fallback orthogonalizer when 1-pass $B$-CholeskyQR fails, plus **pre-LAPACK finiteness checks (`dgl_check_finite`)** and **optional eigenvalue-shift injection (`precnd_shift`)** for Davidson-style diagonal preconditioners.
+- **Do not adopt**: Limiting generalized $B \succ 0$ to unguarded single-pass `b_ortho` or omitting drop-$P$ restarts and final exact Rayleigh--Ritz.
 
 ## References & PDFs
 
 - Upstream source: [`lobpcg_driver.f90`](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/lobpcg_driver.f90) and [`dgl_orthogonalizations.f90`](https://github.com/Molecolab-Pisa/diaglib/blob/81bf1c29/src/fortran/dgl_orthogonalizations.f90).
-- Local open-access PDF (Springer CC-BY 4.0): [`pdfs/nottoli2023_tca_oa_ccby4.pdf`](pdfs/nottoli2023_tca_oa_ccby4.pdf) (arXiv preprint archived in `pdfs/local_pdfs/nottoli2023_diaglib_lobpcg_arxiv_2305.06668.pdf`).
+- Local open-access PDF (CC-BY 4.0): [`pdfs/nottoli2023_tca_oa_ccby4.pdf`](pdfs/nottoli2023_tca_oa_ccby4.pdf).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

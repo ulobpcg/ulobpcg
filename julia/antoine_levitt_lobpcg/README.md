@@ -1,61 +1,45 @@
 # `antoine-levitt/LOBPCG` (`lobpcg.jl`)
 
-> Standalone Julia research reference implementation by Antoine Levitt introducing shifted iterated CholeskyQR with cheap `normest(invR)` growth-factor bounds and Hetmaniuk--Lehoucq coefficient-space $P$-updates—direct precursor to `DFTK.jl` / `LOBPCGEigensolver.jl`.
+*(Part of [`julia/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`julia/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`antoine-levitt/LOBPCG`](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl) *(verified Julia source; relocated from `python/` to `julia/`)* |
-| **Audited Revision / Reference** | Audited at commit [`a8d6a053`](https://github.com/antoine-levitt/LOBPCG/commit/a8d6a053) (2021-06-06, `lobpcg.jl` lines 1–362) |
-| **Key Authors / Maintainers** | Antoine Levitt ([`@antoine-levitt`](https://github.com/antoine-levitt)) |
+| **Source / Revision** | [`antoine-levitt/LOBPCG`](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl) audited at commit [`a8d6a053`](https://github.com/antoine-levitt/LOBPCG/commit/a8d6a053) (2021-06-06, `lobpcg.jl`, 362 lines) |
+| **Authors / Maintainers** | Antoine Levitt ([`@antoine-levitt`](https://github.com/antoine-levitt)) |
 | **License** | No explicit license file in repository |
-| **Primary Publication(s)** | Precursor research code to T. Nottoli, I. Giannì, A. Levitt, & F. Lipparini, *Theor. Chem. Acc.* 142(8):69 (2023), DOI [`10.1007/s00214-023-03010-y`](https://doi.org/10.1007/s00214-023-03010-y) |
+| **Primary Publication(s)** | Precursor prototype to T. Nottoli, I. Giannì, A. Levitt, & F. Lipparini (2023), *Theor. Chem. Acc.* 142(8):69, DOI [`10.1007/s00214-023-03010-y`](https://doi.org/10.1007/s00214-023-03010-y) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-antoine_levitt_lobpcg/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest $M$ eigenpairs of standard ($B = I$) and generalized ($B = B^* \succ 0$) Hermitian pencils; generic real/complex Julia `eltype` ([L171](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L171)).
+- **Trial Subspace & Operator Cost/Iter**: Mutually orthonormal Hetmaniuk--Lehoucq 3-block basis $Y = [X, R, P]$ with recursive orthogonal rotations of `AX, BX, AP, BP`. Costs **1 block $A$-call and 1 block $B$-call** ($\le M - n_{\mathrm{locked}}$ vectors) per iteration.
+- **Preconditioning, Residual, Stopping & Locking**: Preconditioner `precon` applied to active residuals; Euclidean residual norms checked on unlocked columns with **in-order soft locking** (`nlocked`) and configurable guard-column count `m_to_check <= M` (stops once `nlocked >= m_to_check`, [L173–L177](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L173-L177), [L250–L267](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L250-L267)).
+- **Orthogonalization & Basis Selection**:
+  - Standard path (`ortho`, [L58–L165](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L58-L165)): Shifted iterated CholeskyQR (`safe_cholesky`, starting at shift $\alpha = 100\varepsilon$ multiplying by $10$ up to 10 retries, [L20–L51](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L20-L51)), using explicit matrix inverse `invR = inv(R)` ([L73](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L73)), cheap condition bound `eps * condR^2 < tol = 2*eps`, and `drop!` randomizing columns whose norm falls below $2\varepsilon$ ([L104–L113](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L104-L113)).
+  - Generalized path ($B \neq I$): Single-pass $B$-CholeskyQR assuming well-conditioned $B$ ([L344–L352](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L344-L352)).
+  - Extracts orthogonal $P$ implicitly in coefficient space via `cP = ortho(cX - e, cX, cX)` ([L283–L290](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L283-L290)).
+- **Gram Assembly & Rayleigh--Ritz**: Explicit projected $Y^* A Y$ solved via standard dense `eigen(Hermitian(Y'AY))` (`RR`, [L13–L16](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L13-L16), [L227](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L227)).
+- **Stabilization, Restarts & Failure Recovery**: Shifted Cholesky retries + randomizing zeroed columns in `drop!`; throws hard `error(...)` after 10 retries (no MGS/rank-revealing SVD fallback, no drop-$P$ restart, no drift refresh).
+- **Linear Constraints $Y$ & Final Postprocessing**: **None** (no linear constraints $Y$; no final exact Rayleigh--Ritz).
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard ($B = I$) and generalized ($B = B^* \succ 0$); generic real/complex Julia `eltype` (`Float32`/`Float64`/`Complex`). |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $B$-call** ($\le m$ single-vector apps each) via orthogonal rotations of `AX, BX`. |
-| **Basis & Orthogonalization** | Hetmaniuk--Lehoucq full mutual orthogonalization `ortho(R, [full_X, P], [full_BX, BP])` using **shifted iterated CholeskyQR** (`safe_cholesky`, $\alpha = 100\varepsilon \times 10$ up to 10 retries, lines 19–51), `normest(invR)` error bound (`eps * condR^2 < tol`, line 92), `drop!` randomizing columns below $2\varepsilon$ (lines 103–113), and single-pass $B$-CholeskyQR for $B \neq I$ (lines 344–352). |
-| **Gram Assembly & Rayleigh--Ritz** | Standard dense `eigen(Hermitian(X'AX))` (lines 13–16); extracts orthogonal $P$ in coefficient space via `cP = ortho(cX - e, cX, cX)` (lines 296–302). |
-| **Locking & Stopping** | In-order soft locking (`nlocked`, lines 265–279) with configurable `m_to_check <= M` guard vectors. |
-| **Failure Recovery & Restarts** | Shifted Cholesky retries + randomizing near-zero columns in `drop!`; throws hard `error(...)` after 10 Cholesky/ortho retries (lines 45, 94, 152); no SVD/MGS fallback, no drop-$P$ restart, no drift refresh. |
-| **Constraints $Y$ & Final Exact RR** | **None** (no linear constraints $Y$); **No** final exact Rayleigh--Ritz. |
-| **Parallelism & API** | Single-file, 362-line pure-Julia reference prototype. |
+### Architectural and Numerical Improvements
+- **Replace explicit `inv(R)` ([L73](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl#L73))** with triangular solves (`rdiv!` / `trsm`).
+- **Add MGS or rank-revealing QR/SVD fallback** before throwing `error(...)` after 10 Cholesky retries, plus **steepest-descent drop-$P$ recovery**, **generalized $B$-conditioning safeguards**, and **final exact Rayleigh--Ritz** (or direct users to hardened `LOBPCGEigensolver.jl`).
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- Linear constraints $Y$, `largest` eigenvalue selection, `precondprep!` hook, and an explicit open-source license file.
 
-- Direct source verification confirmed this repository is **100% Julia (`lobpcg.jl`)**, not Python (correcting an earlier directory misplacement).
-- Documents the exact algorithmic origin of `LOBPCGEigensolver.jl`'s shifted CholeskyQR + `normest(invR)` estimator and `m_to_check` guard-vector locking.
-- Relies on explicit `inv(R)` (line 74: `invR = inv(R); X = X*invR`), single-pass generalized $B$-CholeskyQR (assuming well-conditioned $B$, line 345 comment), and lacks MGS/rank-revealing SVD fallback.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Clean, readable 362-line research prototype that directly birthed `LOBPCGEigensolver.jl` and `diaglib`, but superseded for production use by `LOBPCGEigensolver.jl` (which adds GPU support, Duersch $P$-update, and `precondprep!`) and lacking `lobpcg.m` Rev. 4.19's generalized explicit-Gram, constraint, and postprocessing safeguards.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Retain as historical provenance for shifted CholeskyQR + `normest(invR)` + `drop!` column replacement (which is mathematically safer than blind polar $UV^*$ when a column collapses to zero!), while using `trsm` instead of `inv(R)` and adding MGS/rank-revealing SVD fallback.
+- **Adopt in both Python and Octave/MATLAB prototypes**: Adopt the **`m_to_check <= M` guard-column stopping parameter** and **`drop!` column-collapse detection + orthogonal replacement** (safer than polar $U V^*$ in `LOBPCGEigensolver.jl` when a column vanishes), using `trsm` instead of `inv(R)`.
+- **Do not adopt**: Explicit `inv(R)` multiplication or throwing unrecovered errors without drop-$P$/MGS fallback.
 
 ## References & PDFs
 
-- Upstream source: [`antoine-levitt/LOBPCG/lobpcg.jl`](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl).
+- Upstream source: [`antoine-levitt/LOBPCG/lobpcg.jl` (`a8d6a053`)](https://github.com/antoine-levitt/LOBPCG/blob/a8d6a053/lobpcg.jl).
 - Successor library: [`../lobpcgeigensolver_jl/README.md`](../lobpcgeigensolver_jl/README.md).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

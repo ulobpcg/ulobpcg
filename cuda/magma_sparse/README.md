@@ -1,62 +1,44 @@
 # MAGMA-Sparse (`magma_{s,d,c,z}lobpcg`)
 
-> Hybrid CPU/GPU CUDA/HIP LOBPCG implementation in MAGMA-Sparse pairing blocked GPU SpMM (`BSpMV`/`SELL-P`/`CSR`) with GPU QR (`magma_zgegqr_gpu`), `lobpcg.m` Rev. 4.13-style `condestG` restarts, host LAPACK `zhegvd`, and final exact Rayleigh--Ritz postprocessing.
+*(Part of [`cuda/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`cuda/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`icl-utk-edu/magma`](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp) (`sparse/src/zlobpcg.cpp`, `sparse/blas/zlobpcg_{maxpy,residuals,shift}.cu`) |
-| **Audited Revision / Reference** | Audited at commit [`c5bb5ce1`](https://github.com/icl-utk-edu/magma/commit/c5bb5ce1) (2026-12-17, `sparse/src/zlobpcg.cpp` lines 1–654) |
-| **Key Authors / Maintainers** | Hartwig Anzt ([`@hartwiganzt`](https://github.com/hartwiganzt)), Stanimire Tomov ([`@stomov`](https://github.com/stomov)), Mark Gates ([`@mgates3`](https://github.com/mgates3)), Jack Dongarra (org [`icl-utk-edu`](https://github.com/icl-utk-edu)) |
+| **Source / Revision** | [`icl-utk-edu/magma`](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp) audited at commit [`c5bb5ce1`](https://github.com/icl-utk-edu/magma/commit/c5bb5ce1) (2026-12-17, `sparse/src/zlobpcg.cpp` 654 lines) |
+| **Authors / Maintainers** | Hartwig Anzt ([`@hartwiganzt`](https://github.com/hartwiganzt)), Stanimire Tomov ([`@stomov`](https://github.com/stomov)), Mark Gates ([`@mgates3`](https://github.com/mgates3)), Jack Dongarra |
 | **License** | BSD-3-Clause |
-| **Primary Publication(s)** | H. Anzt, S. Tomov, & J. Dongarra, *Accelerating the LOBPCG Method on GPUs Using a Blocked Sparse Matrix Vector Product*, *Proc. HPC '15* (SCS, ISBN `978-1-51080-101-1`, 2015) |
+| **Primary Publication(s)** | H. Anzt, S. Tomov, & J. Dongarra (2015), *Proc. HPC '15* (SCS, ISBN `978-1-51080-101-1`) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-magma_sparse/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest $n$ eigenpairs of **standard ($B = I$) Hermitian** matrices; real and complex `float`/`double` generated from `zlobpcg.cpp` (`slobpcg`, `dlobpcg`, `clobpcg`, `zlobpcg`).
+- **Trial Subspace & Operator Cost/Iter**: Three-block $[X, W_{\mathcal{I}}, P_{\mathcal{I}}]$ with recursive `blockAX`, `blockAP` updates. Costs **1 block $A$-call** ($\le n$ vector apps) per step via blocked GPU SpMM `magma_z_bspmv_tuned` ([L80](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L80), [L301](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L301)).
+- **Preconditioning, Residual, Stopping & Locking**: Left/right GPU preconditioning (`applyprecond_left`/`right`, [L279–L280](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L279-L280)); out-of-order GPU soft locking via `magma_zcompact` ([L263–L264](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L263-L264)). **Premature stopping bug**: exits the loop as soon as column 0 satisfies `residualNorms(0, iter) < r0` ([L496–L505](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L496-L505)), even when columns $1 \dots n-1$ remain unconverged!
+- **Orthogonalization & Basis Selection**: Explicit $W \perp X$ **only when `precond_par->solver != Magma_NONE`** ([L283–L288](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L283-L288)); explicit $P \perp [X, W]$ ([L311–L320](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L311-L320)); GPU QR `magma_zgegqr_gpu(ikind=3)` on $W$ and $P$ ([L292](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L292), [L323](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L323)). **Critical `PRECISION_s` bug**: `#if defined(PRECISION_s)` executes `SWAP(blockX, dwork)` before re-orthogonalizing `blockR`/`blockP` ([L293–L296](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L293-L296), [L324–L327](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L324-L327)) and **never swaps back**, corrupting `blockX`!
+- **Gram Assembly & Rayleigh--Ritz**: Always uses **implicit diagonal blocks** (`gramB` initialized to $I$ at [L366](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L366); `X'AX` commented out at L410–L415). Copies $G_B$ to host CPU for `lapackf77_zheev` (`condestG`, [L378–L387](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L378-L387)), then copies `gramB` to host a second time and solves generalized RR via host `lapackf77_zhegvd` ([L432–L438](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L432-L438)).
+- **Stabilization, Restarts & Failure Recovery**: Uses `lobpcg.m` Rev. 4.13's `condestG` drop-$P$ restart (`(condestG/condestGmean > 2 && condestG > 2) || condestG > 8`, unscaled for `float`, [L387–L391](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L387-L391)); **moving-average indexing bug** averages `condestGhistory[0 .. iterationNumber-iter]` starting at uninitialized index `0` instead of `iter` ([L345–L349](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L345-L349)). No sticky explicit-Gram switch.
+- **Linear Constraints $Y$ & Final Postprocessing**: **No** linear constraints $Y$. **Yes — performs final exact Rayleigh--Ritz** (`magma_z_bspmv_tuned` + `magma_zheevd_gpu`, [L545–L575](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L545-L575), the only audited GPU library doing so), but unconditionally writes a hardcoded `"residualNorms"` file to disk ([L576–L599](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L576-L599)).
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | **Standard ($B = I$) only** (`A * X = evalues * X`); real and complex `float`/`double` generated via `@precisions normal z -> s d c` (`slobpcg`, `dlobpcg`, `clobpcg`, `zlobpcg`). |
-| **Operator Cost / Iter** | **1 block $A$-call** ($\le m$ single-vector apps) via blocked GPU SpMM (`magma_z_bspmv_tuned`, line 303). |
-| **Basis & Orthogonalization** | Left/right sparse GPU preconditioning (`applyprecond_left`/`right`, lines 281–282); explicit $W \perp X$ **only when `precond_par->solver != Magma_NONE`** (lines 286–291); GPU QR (`magma_zgegqr_gpu(ikind=3)`) on $W$ and $P$ with `trsm` update of `blockAP`. |
-| **Gram Assembly & Rayleigh--Ritz** | Always **implicit diagonal blocks** (`gramB` set to $I$ at line 365; `gramA(0:n,0:n) = diag(evalues)` at line 424; `X'AX` commented out at lines 410–415); transfers small $3n \times 3n$ Gram blocks to host CPU for `lapackf77_zheev` (`condestG`) and `lapackf77_zhegvd` (lines 379, 432). |
-| **Locking & Stopping** | Out-of-order GPU soft locking (`magma_zcompact`, line 264) **plus early loop exit as soon as the single first residual satisfies `residualNorms(0, iter) < r0`** (lines 483–494). |
-| **Failure Recovery & Restarts** | Adopts `lobpcg.m` Rev. 4.13's `condestG` moving-average steepest-descent restart (`(condestG/condestGmean > 2 && condestG > 2) || condestG > 8`, lines 387–391); no sticky explicit-Gram switch. |
-| **Constraints $Y$ & Final Exact RR** | **None** (no linear constraints $Y$); **Yes — performs final exact Rayleigh--Ritz postprocessing** (`magma_z_bspmv_tuned` + `magma_zheevd_gpu` at lines 536–572), making it the only audited GPU library with final exact RR! |
-| **Parallelism & API** | CUDA/HIP GPU multivectors (`magmablas`, `magma_z_spmv` CSR/SELL-P) with host LAPACK small-Gram solves. |
+### Architectural and Numerical Improvements
+- **Fix the three verified bugs**: (1) remove the broken `SWAP(blockX, dwork)` in `PRECISION_s` ([L295](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L295), [L326](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L326)); (2) fix the `condestGmean` loop bounds to `for (i = iter; i <= iterationNumber; i++)` ([L346–L349](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L346-L349)); (3) stop only when `cBlockSize == 0` (all eigenpairs converged), not solely on `residualNorms(0, iter)` ([L496–L505](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L496-L505)).
+- **Always apply $W \perp X$** even when `precond_par->solver == Magma_NONE` ([L283](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp#L283)), add **sticky scale-aware explicit Gram switching** and **precision-scaled capped `condestG`** thresholds for `slobpcg`/`clobpcg`, and remove hardcoded `"residualNorms"` file I/O.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- Generalized Hermitian pencils $B = B^* \succ 0$.
+- Linear constraints $Y$ (invariant and non-invariant).
+- `largest` eigenvalue selection and `bestblockVectorX` tracking.
 
-- **Critical verified `PRECISION_s` (`slobpcg`) bug** (lines 296–300 and 328–332): inside `#if defined(PRECISION_s)`, `SWAP(blockX, dwork)` swaps `blockX` with scratch buffer `dwork` before re-orthogonalizing `blockR`/`blockP` and **never swaps it back**, silently corrupting `blockX`!
-- **Verified `condestGmean` indexing bug** (lines 346–351): averages `condestGhistory[0 .. iterationNumber-iter]` starting at index `0` (uninitialized/zero; initialization wrote `condestGhistory[1] = 7.82` at line 233) instead of starting at index `iter`.
-- **Premature multi-eigenvalue termination** (lines 483–494): breaks out of the loop whenever the *first* eigenpair's residual drops below `r0`, even if columns `1..n-1` have not converged (`cBlockSize > 0`).
-- Unconditionally prints eigenvalues/residuals to `stdout` and writes a hardcoded file `"residualNorms"` in the working directory (lines 576–599).
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Notable for pioneering blocked GPU SpMM (`SELL-P`) in LOBPCG and for being the **only** audited competing library besides SciPy/`lobpcg.m` that implements final exact Rayleigh--Ritz postprocessing and `condestG` drop-$P$ restarts. However, it omits $B \neq I$, constraints $Y$, and explicit-Gram switching, and suffers from verified source bugs in `PRECISION_s`, `condestGmean`, and multi-vector stopping.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Adopt MAGMA-Sparse's **blocked GPU SpMM (`SELL-P`/CSR)** and **final exact GPU Rayleigh--Ritz (`heevd_gpu`)** pattern in GPU `uLOBPCG`, while fixing `PRECISION_s`, enforcing all-column convergence checks, adding sticky scale-aware explicit Gram switching and $B \succ 0$, and eliminating hardcoded stdout/file I/O.
+- **Adopt in Python (GPU Array API) & Octave/MATLAB prototypes**: Preserve MAGMA-Sparse's **final exact Rayleigh--Ritz on device (`heevd`)** and **1-block-call blocked SpMM** paradigm.
+- **Do not adopt**: Conditioning $W \perp X$ on `precond != NONE`, stopping on column 0 only, unscaled FP32 `condestG` thresholds, or hardcoded filesystem side effects.
 
 ## References & PDFs
 
-- Upstream source: [`sparse/src/zlobpcg.cpp`](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp) and [`sparse/blas/zlobpcg_residuals.cu`](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/blas/zlobpcg_residuals.cu).
-- H. Anzt, S. Tomov, & J. Dongarra (2015), *Proc. HPC '15*, DBLP [`conf/springsim/AnztTD15`](https://dblp.org/rec/conf/springsim/AnztTD15).
+- Upstream source: [`sparse/src/zlobpcg.cpp` (`c5bb5ce1`)](https://github.com/icl-utk-edu/magma/blob/c5bb5ce1/sparse/src/zlobpcg.cpp).
+- H. Anzt, S. Tomov, & J. Dongarra (2015), DBLP [`conf/springsim/AnztTD15`](https://dblp.org/rec/conf/springsim/AnztTD15).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

@@ -1,60 +1,44 @@
 # PHAML (NIST Parallel Hierarchical Adaptive MultiLevel)
 
-> Fortran 90/MPI adaptive $hp$-FEM software package from NIST integrating BLOPEX C LOBPCG and ARPACK with hierarchical multigrid preconditioning for 2-D elliptic PDE eigenvalue problems.
+*(Part of [`fortran/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`fortran/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | Archived NIST software portal: [`math.nist.gov/phaml/`](https://math.nist.gov/phaml/) (maintenance concluded 2018) |
-| **Audited Revision / Reference** | Documented from NISTIR 7374 *PHAML User's Guide* (W. F. Mitchell, October 2006, 92 pp., US Government Public Domain) |
-| **Key Authors / Maintainers** | William F. Mitchell (NIST; retired 2018, deceased October 2019) |
+| **Source / Revision** | Audited directly from official NIST source archive [`phaml-1.20.0.tar.gz`](https://math.nist.gov/phaml/phaml-1.20.0.tar.gz) (`src/slepc_interf_real.F90`, 854 lines; `src/slepc_interf_cmplx.F90`; `src/phaml.f90`); archived portal [`math.nist.gov/phaml/`](https://math.nist.gov/phaml/) |
+| **Authors / Maintainers** | William F. Mitchell (NIST; retired 2018, deceased 2019) |
 | **License** | US Federal Government Public Domain |
-| **Primary Publication(s)** | W. F. Mitchell, *PHAML User's Guide*, NISTIR 7374 (October 2006) |
+| **Primary Publication(s)** | W. F. Mitchell (2006), *PHAML User's Guide*, NISTIR 7374 |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-phaml/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+*(Direct audit of `phaml-1.20.0/src/slepc_interf_real.F90` corrects earlier assumptions: PHAML does **not** wrap C BLOPEX directly — it invokes **SLEPc's `EPSBLOPEX`** interface over PETSc matrices.)*
 
-## Architecture & Algorithmic Profile
+- **Problem & Precision**: Smallest `nev` eigenpairs (`EPS_SMALLEST_REAL`, `slepc_interf_real.F90` L293) of generalized Hermitian pencils (`EPS_GHEP`, L237) in real or complex IEEE `double precision` (`slepc_interf_real.F90`, `slepc_interf_cmplx.F90`).
+- **Trial Subspace & Operator Cost/Iter**: Sets `EPSSetType(eps, EPSBLOPEX)` (L405) with `EPSSetDimensions(eps, nev, ncv, PETSC_DECIDE)` (L270, `ncv = nev`) and executes `EPSSolve(eps)` (L567). Delegates the entire LOBPCG loop to SLEPc's `EPSBLOPEX` wrapper (see [`../../c/slepc/README.md`](../../c/slepc/README.md)) and 2007 BLOPEX C (1 block $A$-call, 1 block $B$-call of width $\le m$ per step).
+- **Preconditioning, Residual, Stopping & Locking**: Uses PETSc/SLEPc `ST` preconditioner (or PHAML multigrid preconditioner callback) and 2007 BLOPEX soft locking via `EPSBLOPEX`.
+- **Orthogonalization, Gram Assembly & Rayleigh--Ritz**: Delegated to 2007 BLOPEX C (`lobpcg_solve_double`/`complex`: single-pass $B$-CholeskyQR without $W_{\mathcal{I}} \perp_B X$; implicit diagonal Gram blocks + LAPACK `dsygv`/`zhegv`).
+- **Stabilization, Restarts & Failure Recovery**: Warm-starts each adaptive mesh refinement (AMR) level from prolongated previous-mesh eigenvectors via `EPSSetInitialSpace(eps, init_space_dim, init_space)` (L549); inside the eigensolve, inherits 2007 BLOPEX C's lack of `explicitGramFlag`/`condestG` and `sizeP = 0` flaw.
+- **Linear Constraints $Y$ & Final Postprocessing**: Sequential invariant deflation inside `EPSBLOPEX` only; **no** final exact Rayleigh--Ritz.
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Generalized symmetric elliptic PDE pencils ($A u = \lambda M u$); real `double precision` (FP64). |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $M$-call** ($\le m$ vecs) via BLOPEX C `lobpcg_solve_double` + hierarchical multigrid V-cycle preconditioning. |
-| **Basis & Orthogonalization** | Delegates to 2007 BLOPEX C (`blopex_abstract/krylov/lobpcg.c`: single-pass $B$-CholeskyQR, no $W \perp_B X$). |
-| **Gram Assembly & Rayleigh--Ritz** | Delegates to 2007 BLOPEX C (implicit diagonal blocks + LAPACK `dsygv`). |
-| **Locking & Stopping** | Delegates to 2007 BLOPEX C (out-of-order soft locking), coupled with adaptive mesh refinement (AMR) error indicators. |
-| **Failure Recovery & Restarts** | Inherits 2007 BLOPEX C limitations (no `explicitGramFlag`, no `condestG`, `sizeP = 0` flaw). |
-| **Constraints $Y$ & Final Exact RR** | Invariant deflation via BLOPEX C; no final exact RR. |
-| **Parallelism & API** | Fortran 90 + MPI domain decomposition with Fortran–C interface wrapping BLOPEX abstract multivectors. |
+## Recommendations for This Specific Code
 
-## Verified Findings & Notable Limitations
+### Architectural and Numerical Improvements
+- In any modernized fork of PHAML, upgrade the underlying SLEPc/BLOPEX solver backend (replacing unstabilized 2007 `EPSBLOPEX` with a modernized stabilized LOBPCG core implementing $W_{\mathcal{I}} \perp_B X$, sticky explicit Gram switching, `condestG` restarts, and final exact Rayleigh--Ritz).
+- Fix the `sizeP = 0` bug in the linked BLOPEX C library before running tight-tolerance multi-eigenvalue AMR solves.
 
-- Pioneered coupling LOBPCG + multigrid preconditioning inside adaptive $hp$-FEM loops, prolongating coarse-mesh eigenvectors as warm-start initial guesses on refined meshes.
-- Historical/archived software; inherits all 2007 BLOPEX C limitations.
+### Missing Functionality
+- Single/mixed precision (`float32` coarse AMR levels $\to$ `float64` fine AMR levels).
+- General non-$(A,B)$-invariant linear constraints $Y$.
 
-## Comparative Assessment
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-Historically important demonstration of LOBPCG with multilevel AMR warm starts and Fortran–C BLOPEX interoperability, but unmaintained and locked to the unstabilized 2007 BLOPEX C core.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Adopt PHAML's **mesh-prolongated warm-start workflow** for adaptive FEM eigenvalue benchmarks in `uLOBPCG`, backed by modernized Fortran/C `uLOBPCG` solvers.
+- **Adopt in Python & Octave/MATLAB prototypes**: Include an **adaptive-refinement / coarse-to-fine prolongated warm-start benchmark** (testing near-exact initial spaces $X^{(0)}$ where initial residuals are small and $W_{\mathcal{I}} \perp_B X$ + sticky explicit Gram are critical from iteration 1!).
+- **Do not adopt**: Delegating to unstabilized 2007 `EPSBLOPEX`.
 
 ## References & PDFs
 
-- W. F. Mitchell, *PHAML User's Guide*, NISTIR 7374 (2006).
-- Local public-domain PDF (NIST): [`pdfs/mitchell2006_nistir7374_phaml.pdf`](pdfs/mitchell2006_nistir7374_phaml.pdf).
+- Source archive: [`phaml-1.20.0.tar.gz`](https://math.nist.gov/phaml/phaml-1.20.0.tar.gz) (`src/slepc_interf_real.F90` L199–L567).
+- Local public-domain PDF: [`pdfs/mitchell2006_nistir7374_phaml.pdf`](pdfs/mitchell2006_nistir7374_phaml.pdf).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

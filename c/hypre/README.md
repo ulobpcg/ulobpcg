@@ -1,61 +1,44 @@
 # `hypre` (`HYPRE_lobpcg` and `HYPRE_AME`)
 
-> LLNL's production MPI+GPU parallel solver library integrating BLOPEX C LOBPCG across Struct, SStruct, and ParCSR/IJ interfaces, powering the Auxiliary-space Maxwell Eigensolver (`HYPRE_AME`) and recently extended with `HYPRE_MIXED_PRECISION` dispatch.
+*(Part of [`c/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`c/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`hypre-space/hypre`](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c) (`src/krylov/lobpcg.c`, `HYPRE_lobpcg.c`, `mup_lobpcg_functions.c`, `src/parcsr_ls/ame.c`) |
-| **Audited Revision / Reference** | Audited at commit [`3688ed64`](https://github.com/hypre-space/hypre/commit/3688ed64) (2026-12-03, `src/krylov/lobpcg.c` lines 1–1503; `mup_lobpcg_functions.c` lines 1–172) |
-| **Key Authors / Maintainers** | BLOPEX authors (`@lobpcg`, Argentati, Lashuk, `@evgueni-ovtchinnikov`); `hypre` maintainers Rob Falgout ([`@rfalgout`](https://github.com/rfalgout)), Daniel Osei-Kuffuor ([`@oseikuffuor1`](https://github.com/oseikuffuor1)) |
+| **Source / Revision** | [`hypre-space/hypre`](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c) audited at commit [`3688ed64`](https://github.com/hypre-space/hypre/commit/3688ed64) (2026-12-03; `src/krylov/lobpcg.c` 1,503 lines, [`mup_lobpcg_functions.c`](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/mup_lobpcg_functions.c) 172 lines, [`src/parcsr_ls/ame.c`](https://github.com/hypre-space/hypre/blob/3688ed64/src/parcsr_ls/ame.c) 899 lines) |
+| **Authors / Maintainers** | BLOPEX authors (`@lobpcg`, Argentati, Lashuk, `@evgueni-ovtchinnikov`); `hypre` maintainers Rob Falgout ([`@rfalgout`](https://github.com/rfalgout)), Daniel Osei-Kuffuor ([`@oseikuffuor1`](https://github.com/oseikuffuor1)) |
 | **License** | Apache-2.0 OR MIT |
-| **Primary Publication(s)** | R. D. Falgout & U. M. Yang, *hypre: A Library of High Performance Preconditioners*, *ICCS 2002*, LNCS 2331:632–641 (2002); A. V. Knyazev et al. (2007), DOI [`10.1137/060661624`](https://doi.org/10.1137/060661624) |
+| **Primary Publication(s)** | R. D. Falgout & U. M. Yang (2002), *ICCS 2002*, LNCS 2331:632–641; A. V. Knyazev et al. (2007), DOI [`10.1137/060661624`](https://doi.org/10.1137/060661624) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-hypre/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest $m$ eigenpairs of standard ($B = I$) and generalized ($B = B^T \succ 0$) real symmetric pencils in `HYPRE_Real` (`double`, `float`, or `long double`), with `HYPRE_MIXED_PRECISION` runtime precision dispatch via `HYPRE_LOBPCGSolve_pre` ([`mup_lobpcg_functions.c` L6–L168](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/mup_lobpcg_functions.c#L6-L168)).
+- **Trial Subspace & Operator Cost/Iter**: Direct embedding of 2007 BLOPEX C (`lobpcg_solve`, [L207](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L207)): 3-block $[X, W_{\mathcal{I}}, P_{\mathcal{I}}]$ with **1 block $A$-call and 1 block $B$-call** ($\le m$ vectors/iter) and optional BoomerAMG / AMS / inner-PCG preconditioning.
+- **Preconditioning, Residual, Stopping & Locking**: Identical to 2007 BLOPEX C (out-of-order soft locking `activeMask`, absolute and relative Euclidean residual tolerances). In `HYPRE_AME` ([`ame.c` L809–L845](https://github.com/hypre-space/hypre/blob/3688ed64/src/parcsr_ls/ame.c#L809-L845)), calls `lobpcg_solve` with `con = NULL` and projects into the discrete divergence-free space $G^T M x = 0$ after every AMS solve (`hypre_AMEOperatorB`) using $\le 20$ inner PCG-AMG iterations on $G^T M G$ ([`ame.c` L32](https://github.com/hypre-space/hypre/blob/3688ed64/src/parcsr_ls/ame.c#L32), [L637–L648](https://github.com/hypre-space/hypre/blob/3688ed64/src/parcsr_ls/ame.c#L637-L648), [L733–L748](https://github.com/hypre-space/hypre/blob/3688ed64/src/parcsr_ls/ame.c#L733-L748)).
+- **Orthogonalization & Basis Selection**: Single-pass $B$-CholeskyQR (`lobpcg_MultiVectorImplicitQR`, [L116](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L116), [L746](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L746), [L776](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L776)); **omits** explicit $W_{\mathcal{I}} \perp_B X$.
+- **Gram Assembly & Rayleigh--Ritz**: Always uses **implicit diagonal Gram blocks** ($\operatorname{diag}(\lambda)$, $I$, [L819–L859](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L819-L859)) solved via `hypre_dsygv` (`lobpcg_solveGEVP`, [L26](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L26), [L864](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L864)).
+- **Stabilization, Restarts & Failure Recovery**: **Still contains the 2007 `sizeP = 0` indexing bug**: sets `sizeP = 0` on $P$-Cholesky failure ([L785](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L785)), yet `if (*iterationNumber > 1)` at [L834](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L834) and [L882](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L882) still reads stale `gramPAX`/`coordPX` entries! No `explicitGramFlag` (critical for `HYPRE_MIXED_PRECISION` single precision!), no `condestG`, no operator refresh.
+- **Linear Constraints $Y$ & Final Postprocessing**: Invariant linear constraints $Y$ (`blockVectorY`, [L420–L455](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L420-L455), [L731](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L731)); **no** final exact Rayleigh--Ritz.
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard ($B = I$) and generalized ($B = B^* \succ 0$); real `HYPRE_Real` (`double`, `float`, or `long double`, plus `HYPRE_MIXED_PRECISION` runtime dispatch via `mup_lobpcg_functions.c` lines 6–172). |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $B$-call** ($\le m$ vector apps each) with BoomerAMG, AMS, or inner-PCG preconditioning (`precondUsageMode`). |
-| **Basis & Orthogonalization** | Identical to 2007 BLOPEX C: single-pass $B$-CholeskyQR (`lobpcg_MultiVectorImplicitQR`), **no** $W_{\mathcal{I}} \perp_B X$ projection. |
-| **Gram Assembly & Rayleigh--Ritz** | Always implicit diagonal blocks (`Lambda`, `I`) solved on host via `hypre_dsygv` (`lobpcg_solveGEVP`, line 860). |
-| **Locking & Stopping** | Out-of-order soft locking (`activeMask`); absolute and relative residual tolerances. |
-| **Failure Recovery & Restarts** | **Still contains the 2007 `sizeP = 0` indexing bug** (`sizeP = 0` at line 783, followed by `if (*iterationNumber > 1)` at lines 834 and 875 reading stale `gramPAX`/`coordPX` blocks); no `explicitGramFlag`, no `condestG`, no operator refresh. |
-| **Constraints $Y$ & Final Exact RR** | Invariant linear constraints $Y$ (`con` argument to `HYPRE_LOBPCGSolve`, lines 723–733); **No** final exact Rayleigh--Ritz. |
-| **Parallelism & API** | Exascale MPI + CUDA/HIP/SYCL GPU execution via `ParCSR` multivectors (`Struct`, `SStruct`, `IJ`), plus `HYPRE_AME` curl-curl eigensolver. |
+### Architectural and Numerical Improvements
+- **Fix the `sizeP = 0` corruption bug**: Replace `if (*iterationNumber > 1)` with `if (sizeP > 0)` at [L834](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L834) and [L882](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c#L882).
+- **Stabilize single/mixed-precision `HYPRE_lobpcg`**: Add explicit $W_{\mathcal{I}} \perp_B X$, sticky scale-aware explicit Gram switching (essential when `HYPRE_Real = float` under `HYPRE_MIXED_PRECISION`), explicit Cholesky RR with drop-$P$ recovery, precision-scaled capped `condestG`, and final exact Rayleigh--Ritz.
+- **Check `HYPRE_AME` approximate projection drift**: Monitor $\|G^T M x\|_2$ across iterations when `pcg_maxit = 20` is tight and trigger re-projection when nullspace leakage grows.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- Complex Hermitian support inside `hypre/src/krylov/lobpcg.c`.
+- Unified non-$(A,B)$-invariant linear constraints $Y$.
+- `largest` eigenvalue selection, `bestblockVectorX` tracking, and rank-revealing orthogonalization fallback.
 
-- Direct audit at commit `3688ed64` (2026-12-03) confirms `hypre/src/krylov/lobpcg.c` **still carries the exact 2007 BLOPEX `sizeP = 0` indexing flaw** at lines 783, 834, and 875.
-- Although `hypre` added `HYPRE_MIXED_PRECISION` dispatch (`mup_lobpcg_functions.c`, `AUTOTEST/runtests-lobpcg-mixed`), the underlying `lobpcg_solve` loop still omits $W_{\mathcal{I}} \perp_B X$ and sticky explicit-Gram switching—making single-precision `hypre` LOBPCG susceptible to implicit-Gram indefiniteness (Proposition A.1).
-- Supports both direct preconditioner application (`-pcgitr 0`) and inner-PCG preconditioning seamlessly across BoomerAMG/AMS.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Provides unmatched MPI+GPU algebraic multigrid (BoomerAMG) and Maxwell (AMS/AME) preconditioning infrastructure around LOBPCG, but its numerical LOBPCG core remains frozen at 2007 BLOPEX—creating a major stability risk especially under `hypre`'s newer single/mixed-precision build modes.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Adopt `hypre`'s **BoomerAMG / AMS / AME preconditioner integration** and **multi-precision dispatch layer**, and prioritize upstreaming the `sizeP > 0` fix plus all seven post-2007 safeguards ($W \perp_B X$, sticky scale-aware explicit Gram, capped `condestG` drop-$P$ restart, final exact RR) into `hypre/src/krylov/lobpcg.c`.
+- **Adopt in Python & Octave/MATLAB prototypes**: In constrained curl-curl / saddle-point benchmarks, replicate `HYPRE_AME`'s implicit divergence-free subspace-projector test case alongside explicit $Y$-constraint deflation to compare exact vs. approximate nullspace projection.
+- **Do not adopt**: Enabling `float32` / mixed-precision dispatch on top of an unstabilized 2007 implicit-Gram LOBPCG loop without $W_{\mathcal{I}} \perp_B X$ and sticky explicit Gram switching.
 
 ## References & PDFs
 
-- Upstream source: [`src/krylov/lobpcg.c`](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c) and [`mup_lobpcg_functions.c`](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/mup_lobpcg_functions.c).
-- User manual source: [`src/docs/usr-manual/solvers-lobpcg.rst`](https://github.com/hypre-space/hypre/blob/3688ed64/src/docs/usr-manual/solvers-lobpcg.rst).
+- Upstream source: [`src/krylov/lobpcg.c`](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/lobpcg.c), [`mup_lobpcg_functions.c`](https://github.com/hypre-space/hypre/blob/3688ed64/src/krylov/mup_lobpcg_functions.c), [`src/parcsr_ls/ame.c`](https://github.com/hypre-space/hypre/blob/3688ed64/src/parcsr_ls/ame.c).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

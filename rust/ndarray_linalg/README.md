@@ -1,62 +1,43 @@
 # `ndarray-linalg` (`ndarray_linalg::lobpcg`)
 
-> Memory-safe Rust LOBPCG implementation inspired by SciPy 1.4–1.10 with strongly typed `LobpcgResult` return enums, best-iterate tracking, automatic drop-$P$ fallback, and high-level `TruncatedEig` / `TruncatedSvd` builders.
+*(Part of [`rust/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`rust/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`rust-ndarray/ndarray-linalg`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs) (`src/lobpcg/{lobpcg.rs,eig.rs,svd.rs,mod.rs}`) |
-| **Audited Revision / Reference** | Audited at commit [`19232cc3`](https://github.com/rust-ndarray/ndarray-linalg/commit/19232cc3) (2026-06-02, `lobpcg.rs` lines 1–617, `eig.rs`, `svd.rs`) |
-| **Key Authors / Maintainers** | Lorenz Schmidt ([`@bytesnake`](https://github.com/bytesnake), primary author of `src/lobpcg/`), Toshiki Teramura ([`@termoshtt`](https://github.com/termoshtt), crate maintainer) |
+| **Source / Revision** | [`rust-ndarray/ndarray-linalg`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs) audited at commit [`19232cc3`](https://github.com/rust-ndarray/ndarray-linalg/commit/19232cc3) (2026-06-02; `lobpcg.rs` 617 lines, [`eig.rs`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/eig.rs), [`svd.rs`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/svd.rs)) |
+| **Authors / Maintainers** | Lorenz Schmidt ([`@bytesnake`](https://github.com/bytesnake)), Toshiki Teramura ([`@termoshtt`](https://github.com/termoshtt)) |
 | **License** | MIT OR Apache-2.0 |
-| **Primary Publication(s)** | Crate API documentation: [`docs.rs/ndarray-linalg/latest/ndarray_linalg/lobpcg/`](https://docs.rs/ndarray-linalg/latest/ndarray_linalg/lobpcg/) |
+| **Primary Publication(s)** | API documentation: [`docs.rs/ndarray-linalg/latest/ndarray_linalg/lobpcg/`](https://docs.rs/ndarray-linalg/latest/ndarray_linalg/lobpcg/) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-ndarray_linalg/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest or largest (`Order::Smallest`/`Order::Largest`) eigenpairs of **standard ($B = I$) real symmetric ONLY** (`A: Float + Scalar + Lapack` supports `f32`/`f64`, excludes complex `c32`/`c64`, [L140–L150](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L140-L150)).
+- **Trial Subspace & Operator Cost/Iter**: Three-block $[X, W_{\mathcal{I}}, P_{\mathcal{I}}]$ modeled on SciPy with recursive $AX, AP$ updates. Costs **1 block $A$-call** ($\le m$ vectors) per iteration.
+- **Preconditioning, Residual, Stopping & Locking**: Optional in-place preconditioner `m`; out-of-order soft locking (`activemask`). **Two stopping/tolerance bugs**: (1) accepts **`tol: f32`** ([L149](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L149)), truncating `f64` tolerances to single precision; (2) breaks with **`Ok` when `iter == 0`** (`if current_block_size == 0 || iter == 0`, [L256](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L256)), returning **`LobpcgResult::Ok(...)` even when `maxiter` expires without converging** ([L438](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L438))!
+- **Orthogonalization & Basis Selection**: Explicit $W_{\mathcal{I}} \perp X$ + single-pass CholeskyQR (`orthonormalize`, [L102–L118](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L102-L118)). **Panic bug**: calls `close_l2(..., 1e-5)` inside production `orthonormalize` ([L106–L109](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L106-L109)), panicking on ill-conditioned or large-norm blocks!
+- **Gram Assembly & Rayleigh--Ritz**: **Hardcodes `explicit_gram_flag = true` from iteration 1** ([L212](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L212)), rendering the SciPy-1.4 threshold switch ([L279–L289](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L279-L289)) dead code. Uses SciPy-style mixed off-diagonal blocks (`X^T AR`, `R^T AP`) and solves generalized RR via LAPACK `sorted_eig` ([L35–L55](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L35-L55)).
+- **Stabilization, Restarts & Failure Recovery**: Automatic **drop-$P$ fallback** via `.or_else(...)` ([L372](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L372)) on $P$-orthonormalization or 3-block `eigh` failure; tracks `best_result` minimizing sum of residual norms ([L203](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L203), [L232–L238](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L232-L238)) and returns strongly typed `LobpcgResult::{Ok, Err, NoResult}` ([L28](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L28)). No `condestG` monitor or drift refresh.
+- **Linear Constraints $Y$ & Final Postprocessing**: Invariant linear constraints $Y$ only (`apply_constraints`, [L76–L97](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L76-L97), panicking via `.unwrap()` on rank-deficient $Y$ at [L87](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L87), [L94](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L94), [L173](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L173)); **no** final exact Rayleigh--Ritz.
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | **Standard ($B = I$) real symmetric ONLY**: trait bound `A: Float + Scalar + Lapack` (line 140) supports `f32`/`f64` and excludes complex `c32`/`c64` (uses `.t()` transpose without conjugation throughout!). |
-| **Operator Cost / Iter** | **1 block $A$-call** ($\le m$ single-vector apps, line 262: `let ar = a(r.view())`). |
-| **Basis & Orthogonalization** | In-place preconditioning `m(...)`, invariant $Y$-deflation via prefactored `cholesky_yy` (lines 176–180, 250–252), explicit $W_{\mathcal{I}} \perp X$ (`active_block_r -= &x.dot(&x.t().dot(&active_block_r))`, line 255), and single-pass CholeskyQR (`orthonormalize`, lines 101–118). |
-| **Gram Assembly & Rayleigh--Ritz** | **Always assembles explicit Gram matrices from iteration 1**: `let mut explicit_gram_flag = true;` is hardcoded at line 206 (rendering the SciPy-1.4-style `1.0`/`1e-8` threshold check at lines 265–276 a no-op). Uses SciPy-style off-diagonal blocks `x.t().dot(&ar)` and `r.t().dot(active_ap)`; LAPACK generalized `eigh` (`sorted_eig`, lines 34–55). |
-| **Locking & Stopping** | Out-of-order soft locking (`activemask`, lines 233–237); Euclidean residual norm checked against **`tol: f32`** (line 148, truncating `f64` tolerances to single precision!); caps `iter = min(n * 10, maxiter)` (line 172). |
-| **Failure Recovery & Restarts** | Automatic **drop-$P$ fallback** via Rust `.or_else(...)` (lines 346–365) whenever $P$-orthonormalization or the 3-block `eigh` fails; tracks `best_result` by minimum sum of residual norms (lines 222–230) and returns `LobpcgResult::{Ok, Err(vals, vecs, rnorm, err), NoResult(err)}`. |
-| **Constraints $Y$ & Final Exact RR** | Invariant linear constraints $Y$ only (`apply_constraints`, lines 76–97); **No** final exact Rayleigh--Ritz (returns cached `best_result`). |
-| **Parallelism & API** | Rust `ndarray` + OpenBLAS/MKL/Netlib LAPACK bindings; high-level `TruncatedEig` (`eig.rs`) and `TruncatedSvd` (`svd.rs`) wrappers. |
+### Architectural and Numerical Improvements
+- **Fix all four verified bugs**: (1) return `LobpcgResult::Err` (not `Ok`) when `iter == 0` with `current_block_size > 0` ([L256](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L256), [L438](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L438)); (2) change `tol: f32` to `tol: A::Real` ([L149](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L149)); (3) remove the panicking `close_l2` check from production `orthonormalize` ([L106–L109](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L106-L109)); (4) replace `.unwrap()` in `apply_constraints` / `cholesky_yy` ([L87](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L87), [L173](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L173)) with `LobpcgResult::NoResult` error propagation.
+- **Align Gram & postprocessing with `lobpcg.m` Rev. 4.19**: Use consistent off-diagonal blocks (`AX^T W`, `AX^T P`, `(AW)^T P`), initialize `explicit_gram_flag = false` with scale-aware switching ([L212](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs#L212)), add precision-scaled capped `condestG` restarts, and add final exact Rayleigh--Ritz.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- Generalized Hermitian pencils $B = B^* \succ 0$.
+- Complex Hermitian types (`c32`, `c64` with conjugate transpose `.t().mapv(Conj)`).
+- Unified non-$(A,B)$-invariant linear constraints $Y$.
 
-- **Direct audit corrected an earlier claim**: `lobpcg()` is restricted to **real `f32`/`f64` only** (line 140 `A: Float`), NOT complex `c32`/`c64`, and does NOT support generalized pencils $B \neq I$.
-- **Hardcoded `explicit_gram_flag = true`** (line 206) makes the SciPy-style switching code at lines 265–276 dead logic (explicit Gram is always active from iteration 1).
-- **Tolerance precision truncation**: `tol: f32` (line 148) prevents requesting tight FP64 tolerances below `f32` precision (or loses precision on tolerances like `1e-12`).
-- **Debug-style assertion in production `orthonormalize`** (lines 105–109): calls `close_l2(&gram_vv, &L*L^T, 1e-5)` on every Cholesky factorization, which can panic on ill-conditioned or large-norm blocks!
-- Uses `unwrap()` inside `apply_constraints` (lines 85, 92, 177), panicking on rank-deficient constraints $Y$ instead of returning `LobpcgResult::NoResult`.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Cleanest typed error-handling API (`LobpcgResult` carrying partial best iterates safely on failure) and strong `TruncatedSvd` ergonomics, plus 1-block-call efficiency with $W \perp X$, explicit Gram matrices, and drop-$P$ fallback. Trails `lobpcg.m` Rev. 4.19 and SciPy on generalized $B \succ 0$, complex support, `f64` tolerance typing, `condestG` monitoring, consistent off-diagonal Gram assembly, non-invariant constraints $Y$, and final exact Rayleigh--Ritz.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Adopt Rust's **`LobpcgResult` typed convergence enum** (returning partial iterates cleanly without silent corruption) and **`TruncatedSvd` builder** across `uLOBPCG` APIs; build a trait-generic Rust `ulobpcg` crate (supporting `ndarray` and pure-Rust `faer`) fixing `tol: A::Real`, complex conjugation, `B != I`, `unwrap()` panics, `close_l2` panics, `condestG`, final exact RR, and non-invariant $Y$.
+- **Adopt in Python & Octave/MATLAB prototypes**: Adopt `ndarray-linalg`'s **structured result status design** (cleanly returning best partial iterates alongside explicit convergence/failure status, e.g., a Python result dataclass / MATLAB `failureFlag` + `bestblockVectorX`) and its **`TruncatedSvd` thin wrapper** built on top of `uLOBPCG`.
+- **Do not adopt**: Hardcoding `tol: f32`, returning `Ok` when `maxiter` expires unconverged, putting test assertions (`close_l2`) inside production CholeskyQR, or skipping final exact Rayleigh--Ritz.
 
 ## References & PDFs
 
-- Upstream source: [`ndarray-linalg/src/lobpcg/lobpcg.rs`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs), [`eig.rs`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/eig.rs), and [`svd.rs`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/svd.rs).
+- Upstream source: [`lobpcg.rs` (`19232cc3`)](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/lobpcg.rs), [`eig.rs`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/eig.rs), [`svd.rs`](https://github.com/rust-ndarray/ndarray-linalg/blob/19232cc3/ndarray-linalg/src/lobpcg/svd.rs).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

@@ -1,60 +1,43 @@
-# ACE-Molecule (Real-Space Quantum Chemistry / Trilinos Anasazi + GPU LOBPCG)
+# ACE-Molecule (`Anasazi::modifiedLOBPCG` & `modifiedSVQBOrthoManager`)
 
-> Open-source C++ real-space Lagrange-sinc Kohn--Sham DFT package developed at KAIST that pairs distributed Trilinos `Epetra`/`Anasazi` LOBPCG with custom GPU acceleration for large molecular Hamiltonians.
+*(Part of [`cpp/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`cpp/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | Institutional GitLab (`aceteam.kaist.ac.kr`, GPL; not mirrored on GitHub) |
-| **Audited Revision / Reference** | Documented from Kang et al., *J. Chem. Phys.* 152:124110 (2020), DOI [`10.1063/5.0002959`](https://doi.org/10.1063/5.0002959) |
-| **Key Authors / Maintainers** | Sungwoo Kang, Jeheon Woo, Jaewook Kim, Hyeonsu Kim, Yongjun Kim, Jaechang Lim, Sunghwan Choi, Woo Youn Kim (KAIST) |
+| **Source / Revision** | [`aceteam.kaist/ACE-Molecule`](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp) audited at HEAD [`ab80aeea`](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/commit/ab80aeea) (2020-07-31; `AnasazimodifiedLOBPCG.hpp` 2,469 lines, [`AnasazimodifiedLOBPCGSolMgr.hpp`](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCGSolMgr.hpp) 1,824 lines, [`AnasazimodifiedSVQBOrthoManager.hpp`](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedSVQBOrthoManager.hpp) 916 lines, [`Pure_Diagonalize.cpp`](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/Pure_Diagonalize.cpp) 933 lines) |
+| **Authors / Maintainers** | Sungwoo Kang, Jeheon Woo, Jaewook Kim, Hyeonsu Kim, Yongjun Kim, Jaechang Lim, Sunghwan Choi, Woo Youn Kim (KAIST; forked from Trilinos 12 Anasazi) |
 | **License** | GPL |
-| **Primary Publication(s)** | S. Kang et al., *ACE-Molecule: An Open-Source Real-Space Quantum Chemistry Package*, *J. Chem. Phys.* 152(12):124110 (2020), DOI [`10.1063/5.0002959`](https://doi.org/10.1063/5.0002959) |
+| **Primary Publication(s)** | S. Kang et al. (2020), *J. Chem. Phys.* 152(12):124110, DOI [`10.1063/5.0002959`](https://doi.org/10.1063/5.0002959) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-ace_molecule/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest $m$ eigenpairs of standard ($B = I$) real symmetric (`double`) Hamiltonians, invoking forked Trilinos 12 `Anasazi::modifiedLOBPCGSolMgr<double, MV, OP>` on CPU `Epetra_MultiVector` or custom GPU `CUDA::MultiVec<double>` ([`Pure_Diagonalize.cpp` L188](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/Pure_Diagonalize.cpp#L188), [L392–L427](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/Pure_Diagonalize.cpp#L392-L427)).
+- **Trial Subspace & Operator Cost/Iter**: Forks Trilinos Anasazi `LOBPCG` (`[X, H, P]`, recursive $K X, K P$ updates, **1 block $A$-call** of width $\le \text{blockSize}$ per step), adding OpenMP pragmas around multivector loops ([`AnasazimodifiedLOBPCG.hpp` L1432](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp#L1432), [L1589–L1605](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp#L1589-L1605)).
+- **Preconditioning, Residual, Stopping & Locking**: Optional `ML_Epetra::MultiLevelPreconditioner` or diagonal/ISI preconditioning ([`Pure_Diagonalize.cpp` L764–L791](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/Pure_Diagonalize.cpp#L764-L791)); configurable `Full Ortho`, `Use Locking`, and `Locking Tolerance` forwarded to `modifiedLOBPCGSolMgr` ([`Pure_Diagonalize.cpp` L908–L923](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/Pure_Diagonalize.cpp#L908-L923)).
+- **Orthogonalization & Basis Selection**: Retains Hetmaniuk--Lehoucq full orthogonalization (`fullOrtho_ = true`, `POTRF('U')` + `TRSM` for $P$, [`AnasazimodifiedLOBPCG.hpp` L686](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp#L686), [L1831–L1850](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp#L1831-L1850)), paired with a custom `modifiedSVQBOrthoManager` that loosens the SVQB eigenvalue collapse cutoff from $\varepsilon^2 \lambda_{\max}$ to **`lambda[i] <= 10 * eps_ * maxLambda`** (replacing collapsed directions with random vectors, [`AnasazimodifiedSVQBOrthoManager.hpp` L769–L788](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedSVQBOrthoManager.hpp#L769-L788), [L860–L885](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedSVQBOrthoManager.hpp#L860-L885)) and triggers explicit `Op*X` recomputation when `maxLambda >= tolerance * minLambda` ([L820–L831](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedSVQBOrthoManager.hpp#L820-L831)).
+- **Gram Assembly & Rayleigh--Ritz**: Explicit `KK, MM` Gram assembly + `Utils::directSolver` identical to upstream Trilinos 12 Anasazi ([`AnasazimodifiedLOBPCG.hpp` L1680–L1735](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp#L1680-L1735)).
+- **Stabilization, Restarts & Failure Recovery**: Inherits Anasazi's `LOBPCGRitzFailure` behavior (recovery inactive under `Full Ortho = true`, unrecovered `POTRF` failure at [L1831–L1850](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp#L1831-L1850)); gains stricter SVQB rank-collapse detection (`10*eps_*maxLambda`) and `Op*X` refresh inside `modifiedSVQBOrthoManager`.
+- **Linear Constraints $Y$ & Final Postprocessing**: Invariant deflation via Anasazi `auxVecs_`; **no** final exact Rayleigh--Ritz.
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard real symmetric Kohn--Sham Hamiltonian ($B = I$ on orthogonal Lagrange-sinc grids); IEEE `double` (FP64). |
-| **Operator Cost / Iter** | **1 block $A$-call** ($\le m$ orbitals) via sparse/separable kinetic + nonlocal pseudopotential operator application. |
-| **Basis & Orthogonalization** | Delegates CPU distributed orthogonalization to Trilinos/Anasazi `LOBPCG` (Hetmaniuk--Lehoucq full ortho SVQB/DGKS) with custom GPU-offloaded kernels for dominant matvec/ortho bottlenecks. |
-| **Gram Assembly & Rayleigh--Ritz** | Explicit Rayleigh--Ritz via Anasazi (`KK, MM`) / LAPACK. |
-| **Locking & Stopping** | Anasazi `LOBPCGSolMgr` hard locking tailored to SCF orbital tolerances (progressively tightened across outer SCF steps). |
-| **Failure Recovery & Restarts** | Inherits Anasazi's `LOBPCG` recovery behavior (see [`../trilinos_anasazi/`](../trilinos_anasazi/README.md)). |
-| **Constraints $Y$ & Final Exact RR** | Invariant deflation via Anasazi `auxVecs_` (core/occupied orbitals); no final exact RR. |
-| **Parallelism & API** | C++ with MPI (`Trilinos/Epetra`), OpenMP, and CUDA GPU offload. |
+### Architectural and Numerical Improvements
+- **Enable drop-$P$ recovery under `Full Ortho = true`** when `POTRF` ([L1831](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp#L1831)) or `directSolver` ([L1730](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp#L1730)) fails, rather than throwing unrecovered exceptions.
+- **Add final exact Rayleigh--Ritz** and re-sync the 2020 Trilinos 12 fork (or migrate to an external modern LOBPCG backend) to eliminate fork maintenance debt.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- Single/mixed precision (`float` warm-start SCF -> `double` final SCF) and complex Hermitian support.
+- Generalized pencils $B \neq I$ in `Pure_Diagonalize` and unified non-$(A,B)$-invariant constraints $Y$.
 
-- Illustrates a real-world scientific application where LOBPCG is the primary SCF computational bottleneck and where separable 3-D Lagrange-sinc operators benefit strongly from 1-block-call SpMM and GPU offloading.
-- Dynamic SCF tolerance tightening makes stateful workspace reuse and warm-starting from previous SCF orbitals essential.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Demonstrates production adoption of Trilinos/Anasazi LOBPCG in real-space quantum chemistry, inheriting Anasazi's strengths (1-block-call HL orthogonalization) and limitations (no FP32/mixed-precision SCF warm starts, no recovery under `Full Ortho = true`, no final exact RR).
-
-## Adoption Recommendations for `uLOBPCG`
-
-Ensure C++ `uLOBPCG` provides clean **warm-started SCF continuation interfaces** (reusing preallocated multivectors and dynamically tightening tolerances across outer SCF iterations, plus optional FP32 early-SCF → FP64 final-SCF mixed precision).
+- **Adopt in both Python and Octave/MATLAB prototypes**: Adopt `modifiedSVQBOrthoManager`'s practical **`10 * eps * maxLambda` SVQB rank-collapse threshold** (tighter and safer than $\varepsilon^2 \lambda_{\max}$ in standard SVQB, with clean column drop/randomization and conditional `B*X` refresh) whenever SVQB is invoked as an on-demand fallback orthogonalizer.
+- **Do not adopt**: Maintaining a vendored monolithic fork of Trilinos 12 headers or leaving `Full Ortho = true` without drop-$P$ recovery.
 
 ## References & PDFs
 
-- S. Kang et al. (2020), *J. Chem. Phys.* 152:124110, DOI [`10.1063/5.0002959`](https://doi.org/10.1063/5.0002959).
-- See also [`../trilinos_anasazi/README.md`](../trilinos_anasazi/README.md) for the underlying Anasazi solver audit.
+- Upstream source: [`AnasazimodifiedLOBPCG.hpp`](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedLOBPCG.hpp), [`AnasazimodifiedSVQBOrthoManager.hpp`](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/AnasazimodifiedSVQBOrthoManager.hpp), [`Pure_Diagonalize.cpp`](https://gitlab.com/aceteam.kaist/ACE-Molecule/-/blob/ab80aeea/source/Core/Diagonalize/Pure_Diagonalize.cpp).
+- S. Kang et al. (2020), DOI [`10.1063/5.0002959`](https://doi.org/10.1063/5.0002959).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

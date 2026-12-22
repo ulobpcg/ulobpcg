@@ -1,60 +1,49 @@
 # SciPy (`scipy.sparse.linalg.lobpcg`)
 
-> Most widely deployed Python CPU production LOBPCG solver; introduced native `float32` support and sticky explicit Gram switching in SciPy 1.4.0 (2019), graceful exit in 1.8.0, and `restartControl`, best-iterate tracking, and final exact Rayleigh--Ritz in 1.10.0.
+*(Part of [`python/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`python/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`scipy/scipy`](https://github.com/scipy/scipy/blob/main/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py) |
-| **Audited Revision / Reference** | Audited at commit [`769c3277`](https://github.com/scipy/scipy/commit/769c3277) (2026-09-19, lines 1–1109); benchmarked with **SciPy 1.18.1** (2026-08-21) + NumPy 2.5.5 + CPython 3.15.3 (see also post-audit PR `scipy#27283`) |
-| **Key Authors / Maintainers** | Robert Cimrman ([`@rc`](https://github.com/rc), original port), Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg), 2019–2023 stability & FP32 overhauls), Evgeni Burovski ([`@ev-br`](https://github.com/ev-br)), Jake Bowhay ([`@j-bowhay`](https://github.com/j-bowhay)), Warren Weckesser ([`@WarrenWeckesser`](https://github.com/WarrenWeckesser)) |
+| **Source / Revision** | [`scipy/scipy`](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py) audited at commit [`769c3277`](https://github.com/scipy/scipy/commit/769c3277) (2026-09-19, 1,109 lines); benchmarked with SciPy 1.18.1 + NumPy 2.5.5 (see also post-audit PR `scipy#27283`) |
+| **Authors / Maintainers** | Robert Cimrman ([`@rc`](https://github.com/rc)), Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)), Evgeni Burovski ([`@ev-br`](https://github.com/ev-br)), Jake Bowhay ([`@j-bowhay`](https://github.com/j-bowhay)), Warren Weckesser ([`@WarrenWeckesser`](https://github.com/WarrenWeckesser)) |
 | **License** | BSD-3-Clause |
-| **Primary Publication(s)** | P. Virtanen et al., *SciPy 1.0: Fundamental Algorithms for Scientific Computing in Python*, *Nature Methods* 17(3):261–272 (2020), DOI [`10.1038/s41592-019-0686-2`](https://doi.org/10.1038/s41592-019-0686-2) |
+| **Primary Publication(s)** | P. Virtanen et al. (2020), *Nature Methods* 17(3):261–272, DOI [`10.1038/s41592-019-0686-2`](https://doi.org/10.1038/s41592-019-0686-2) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-scipy/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest or largest (`largest=True/False`) $m$ eigenpairs of standard ($B = I$) and generalized ($B = B^* \succ 0$) Hermitian pencils; real and complex `float32`/`float64` and mixed-precision preconditioners ([L169–L184](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L169-L184)). Automatically falls back to dense `scipy.linalg.eigh` when $n - s < 5m$ (raises `NotImplementedError` if $Y \neq \emptyset$, [L519–L596](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L519-L596)).
+- **Trial Subspace & Operator Cost/Iter**: Three-block $[X, W_{\mathcal{I}}, P_{\mathcal{I}}]$ with recursive updates of $X, \widehat{AX}, \widehat{BX}$ ([L940–L976](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L940-L976)). Costs **1 block $A$-call** ([L786](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L786)) and **1 block $B$-call** (inside `_b_orthonormalize`, [L122](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L122), [L774](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L774)) of width $|\mathcal{I}| \le m$ per iteration, plus fresh $A X, B X$ on `restartControl` refresh ([L708–L722](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L708-L722)).
+- **Preconditioning, Residual, Stopping & Locking**: Recursive residual $R = \widehat{AX} - \widehat{BX}\operatorname{diag}(\lambda)$ ([L696](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L696), [L980](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L980)); monotonic out-of-order soft locking `activeMask = activeMask & (residualNorms > residualTolerance)` ([L729–L730](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L729-L730)). Default `tol = sqrt(eps) * n`; **`tol <= 0` is silently replaced by the default** ([L598–L599](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L598-L599)). Applies preconditioner $M$ to active residuals ([L750–L752](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L750-L752)).
+- **Orthogonalization & Basis Selection**: Explicit $B$-orthogonalization $W_{\mathcal{I}} \gets W_{\mathcal{I}} - X(\widehat{BX}^* W_{\mathcal{I}})$ ([L762–L771](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L762-L771)), followed by single-pass $B$-CholeskyQR (`_b_orthonormalize`: `max(|V|)` scaling + `cho_factor` + `solve_triangular`, [L103–L160](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L103-L160)) separately on $W_{\mathcal{I}}$ ([L774–L776](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L774-L776)) and $P_{\mathcal{I}}$ ([L788–L809](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L788-L809)).
+- **Gram Assembly & Rayleigh--Ritz**: Sticky explicit-Gram switch once `residualNorms.max() <= myeps` with `myeps = 1` ONLY when `activeBlockVectorAR.dtype == "float32"` (omits `complex64`), else `sqrt(eps)` ([L815–L824](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L815-L824); unscaled by $\max_j |\lambda_j|$). Assembles mixed off-diagonal $A$-Gram blocks `X.T.conj() @ AW` ([L834](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L834)), `X.T.conj() @ AP`, and `W.T.conj() @ AP` ([L853–L868](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L853-L868)). Emits non-Hermitian Gram warnings ([L163–L166](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L163-L166)) and solves generalized Rayleigh--Ritz via `scipy.linalg.eigh(..., check_finite=False)` ([L882–L905](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L882-L905)).
+- **Stabilization, Restarts & Failure Recovery**: Tracks `bestblockVectorX` minimizing Frobenius residual norm ([L453](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L453), [L707](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L707), [L993](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L993)). On residual jump $> 2^{\text{restartControl}}$ (`restartControl = 20`), refreshes $AX, BX$ and sets **permanent** `forcedRestart = True` ([L708–L722](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L708-L722), [L807](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L807)). Drops $P_{\mathcal{I}}$ on $P$-Cholesky or 3-block `eigh` `LinAlgError` ([L808–L809](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L808-L809), [L881–L908](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L881-L908)) and exits gracefully with `UserWarning` if $W_{\mathcal{I}}$ or 2-block `eigh` fails ([L778–L785](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L778-L785)).
+- **Linear Constraints $Y$ & Final Postprocessing**: Invariant linear constraints $Y$ only via prefactored `cho_factor(Y^* B Y)` applied to $X^{(0)}$ and $W_{\mathcal{I}}$ ([L96–L100](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L96-L100), [L607–L625](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L607-L625), [L756–L760](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L756-L760)). Restores `bestblockVectorX` and performs **final exact Rayleigh--Ritz** with fresh $AX, BX$ and residual check ([L1009–L1085](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L1009-L1085)).
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard ($B = I$) and generalized ($B = B^* \succ 0$); real and complex `float32`/`float64` (note: explicit-Gram `float32` trigger historically omitted `complex64`), mixed-precision preconditioners. |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $B$-call** ($\le m$ single-vector apps each) via recursive $\widehat{AX}, \widehat{BX}$ updates. |
-| **Basis & Orthogonalization** | Explicit $W_{\mathcal{I}} \perp_B X$ projection + single-pass $B$-CholeskyQR (`_b_orthonormalize`); automatic dense `eigh` fallback for small $n - s < 5m$. |
-| **Gram Assembly & Rayleigh--Ritz** | Sticky explicit-Gram switch once $\max_j \nu_j \le \varepsilon_{\mathrm{eff}}^{0.6}$ ($\varepsilon_{\mathrm{eff}} = 1$ for `float32`); off-diagonal $G_A$ blocks $X^*(AW_{\mathcal{I}}), X^*\widehat{AP}_{\mathcal{I}}, W_{\mathcal{I}}^*\widehat{AP}_{\mathcal{I}}$ (exact drift derived in Prop. A.2 of *Toward Efficient and Stable LOBPCG*); LAPACK `scipy.linalg.eigh`. |
-| **Locking & Stopping** | Out-of-order soft locking; Euclidean residual norm $\le \text{tol}$ (default $\sqrt{\varepsilon}\,n$; `tol <= 0` silently replaced by default — `scipy#27270`). |
-| **Failure Recovery & Restarts** | `LinAlgError` drop-$P$ fallback + `restartControl` residual-jump trigger setting permanent `forcedRestart` + `bestblockVectorX` tracking + graceful exit with warnings. |
-| **Constraints $Y$ & Final Exact RR** | Invariant linear constraints $Y$ only (`scipy#27265` tracks non-invariant $Y$); **Yes** — final exact Rayleigh--Ritz postprocessing. |
-| **Parallelism & API** | NumPy/SciPy `LinearOperator` and sparse CSR/CSC/array CPU API (OpenBLAS/MKL); returns `(lambda, X)` (no `failureFlag`; warns on non-convergence). |
+### Architectural and Numerical Improvements
+- **Consistent off-diagonal Gram assembly**: Replace `X.T.conj() @ AW` ([L834](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L834)) with `AX.T.conj() @ W` and `W.T.conj() @ AP` with `AW.T.conj() @ P` to eliminate the mixed-drift spurious-Ritz mechanism (Proposition A.2 of *Toward Efficient and Stable LOBPCG*).
+- **Fix `complex64` & eigenvalue-scaled explicit-Gram switch**: Trigger `myeps = 1` for both `np.float32` and `np.complex64`, and scale the threshold by `max(1, max(abs(_lambda)))` ([L815–L824](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L815-L824)).
+- **Make `forcedRestart` transient and add precision-scaled capped `condestG` monitoring** (`scipy#27266`, `scipy#27268`): Do not permanently disable $P_{\mathcal{I}}$ after a single `restartControl` refresh, and detect ill-conditioned `gramB` before `eigh` produces spurious `float32` Ritz values.
+- **Guard `check_finite=False` and fix loop/mutation bugs**: Validate finiteness before LAPACK `eigh` (`scipy#27272`), fix `maxiter + 1` iteration count (`scipy#27269`), allow `tol = 0` (`scipy#27270`), and avoid in-place caller `X` mutation / `_b_orthonormalize` exception leaks (`scipy#27264`, `scipy#27271`, addressed in `scipy#27283`).
+- **On-demand rank-revealing fallback**: Trigger `svqbDrop` or shifted CholeskyQR2 + MGS if single-pass `_b_orthonormalize` fails at large $m$ or high $\kappa_2(B)$.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- **Unified non-$(A,B)$-invariant linear constraints $Y$** (`scipy#27265`) and constraint support inside the small-$n$ dense `eigh` fallback ([L532–L535](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L532-L535)).
+- **Explicit convergence status flag** (`converged` / `failureFlag` in return value rather than `UserWarning` only).
+- **Optional tighter locking (`0.1 * tol`), in-order locking with guard vectors, windowed block-size decoupling, and scale-invariant stopping**.
+- **Array API / GPU backend compatibility** and **stateful iterator / `precondprep!` hooks**.
 
-- Known synchronization issues tracked against `lobpcg.m` Rev. 4.19: `scipy#27264` (caller `X` mutation — fixed in `scipy#27283`), `scipy#27265` (non-invariant $Y$), `scipy#27266` (permanent `forcedRestart` disabling $P$), `scipy#27268` (Gram-conditioning restart preventing spurious Ritz values in `float32`), `scipy#27269` (`maxiter + 1`), `scipy#27270` (`tol = 0`), `scipy#27271` (`_b_orthonormalize` exception — fixed in `scipy#27283`), `scipy#27272` (`check_finite=False`).
-- Mixed off-diagonal Gram assembly ($X^*(AW_{\mathcal{I}})$ with $W_{\mathcal{I}}^*\widehat{AP}_{\mathcal{I}}$) has exact drift characterized in Proposition A.2 of *Toward Efficient and Stable LOBPCG*.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Co-leads production LOBPCG with `lobpcg.m` Rev. 4.19: both preserve 1 block call/iter with sticky explicit-Gram switching, drop-$P$ recovery, and final exact Rayleigh--Ritz. SciPy adds `bestblockVectorX` tracking, automatic small-matrix `eigh` fallback, and `largest=True/False`, while `lobpcg.m` Rev. 4.19 adds consistent off-diagonal Gram assembly, precision-scaled capped `condestG`, `complex64` explicit-Gram coverage, non-permanent refreshes, truthful `failureFlag`, and unified non-invariant constraints $Y$.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Adopt SciPy's **`bestblockVectorX` tracking**, **automatic small-$n$ dense `eigh` fallback**, and **`largest` switch** in `uLOBPCG`, while porting `lobpcg.m` Rev. 4.19's consistent off-diagonal Gram assembly, precision-scaled `condestG` restart, non-permanent operator refreshes, `complex64` handling, and unified non-invariant constraints $Y$ back into SciPy and Python `uLOBPCG`.
+- **Adopt in both Python and Octave/MATLAB prototypes**: Adopt SciPy's **`bestblockVectorX` best-iterate tracking**, **automatic small-$n$ dense `eigh` fallback** (extended to support constraints $Y$), **`largest=True/False` switch**, and **non-Hermitian Gram warnings** (`_report_nonhermitian`).
+- **Python prototype specifics**: Build Python `uLOBPCG` as a SciPy-compatible Array API core that retains all of SciPy's ergonomic features while fixing every issue listed above (`scipy#27264–27272`) and importing `lobpcg.m` Rev. 4.19's consistent Gram assembly, capped `condestG`, transient refreshes, and unified non-invariant constraints $Y$.
+- **Do not adopt**: Permanent `forcedRestart`, mixed off-diagonal Gram assembly, `complex64`-blind FP32 checks, silent replacement of `tol <= 0`, or unchecked `check_finite=False` calls to LAPACK.
 
 ## References & PDFs
 
-- P. Virtanen et al. (2020), *Nature Methods* 17(3):261–272, DOI [`10.1038/s41592-019-0686-2`](https://doi.org/10.1038/s41592-019-0686-2).
+- Upstream source: [`scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py` (`769c3277`)](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py).
 - Local open-access PDF (CC-BY 4.0): [`pdfs/virtanen2020_scipy10_arxiv_1907.10121.pdf`](pdfs/virtanen2020_scipy10_arxiv_1907.10121.pdf).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

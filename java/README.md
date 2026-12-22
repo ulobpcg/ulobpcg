@@ -18,11 +18,11 @@ java/
 
 *(Every implementation subdirectory uses the uniform layout `src/`, `tests/`, `benchmarks/`, `docs/`, `papers/`, `pdfs/`.)*
 
-## Surveyed Implementation
+## Audited Open-Source Implementation
 
-| Implementation | Reference / Archive | Key Author | Op. Cost / Iter (calls / vecs) | Basis Ortho. | Gram / RR & Precision | Constraints $Y$ / Final Exact RR |
+| Implementation | Audited Source / Archive | Key Author | Op. Cost / Iter (calls / vecs) | Basis Ortho. | Gram / RR & Precision | Constraints $Y$ / Final Exact RR |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [**`sparse-eigensolvers-java`**](sparse_eigensolvers_java/README.md) | [Google Code Archive](https://code.google.com/archive/p/sparse-eigensolvers-java/) (`Lobpcg.java`, archived) | Merico E. Argentati (CU Denver) | 1 $A$, 1 $B$ ($\le m$ each) | 2007 BLOPEX-style block ortho; no $W \perp_B X$ | 2007-style generalized RR; real FP64 on JVM | Invariant $Y$ / No |
+| [**`sparse-eigensolvers-java`**](sparse_eigensolvers_java/README.md) | [Google Code SVN Archive](https://storage.googleapis.com/google-code-archive-source/v2/code.google.com/sparse-eigensolvers-java/source-archive.zip) (`Lobpcg.java`, `01.1`, 882 lines, 2012) | Merico E. Argentati (CU Denver) | 1 $A$, 1 $B$ ($\le m$ each) | **$W \perp_B X$** (L519–530) + 1-pass `setOrthCholesky` | Implicit diag. + **`null` `gramXBR`** + mixed Gram + MTJ/netlib-java `DSYGV` (dead `restartFlag`, ignores `info`, `Math.pow` & `System.exit` bugs) | Invariant $Y$ / No |
 
 ## Comparative Assessment & Adoption Roadmap for `uLOBPCG`
 

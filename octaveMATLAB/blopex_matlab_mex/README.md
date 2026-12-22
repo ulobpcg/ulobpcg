@@ -1,61 +1,44 @@
 # BLOPEX MATLAB MEX Interface (`blopex_matlab`)
 
-> Historical MATLAB MEX gateway wrapping the 2007 BLOPEX C library (`lobpcg_solve_double` and `lobpcg_solve_complex`) via abstract MATLAB multivector callbacks.
+*(Part of [`octaveMATLAB/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`octaveMATLAB/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`lobpcg/blopex`](https://github.com/lobpcg/blopex/tree/83b9896d/blopex_matlab) (`blopex_matlab/driver/blopex_matlab_gateway.c`, `blopex_matlab.m`) |
-| **Audited Revision / Reference** | Audited at commit [`83b9896d`](https://github.com/lobpcg/blopex/commit/83b9896d) (2026-12-21, `blopex_matlab_gateway.c` lines 1–237; `blopex_matlab.m` lines 1–287) |
-| **Key Authors / Maintainers** | Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)), Merico E. Argentati, Ilya Lashuk, Evgueni E. Ovtchinnikov ([`@evgueni-ovtchinnikov`](https://github.com/evgueni-ovtchinnikov)) |
-| **License** | MIT / Apache-2.0 (`blopex_matlab_gateway.c` header) |
-| **Primary Publication(s)** | A. V. Knyazev, M. E. Argentati, I. Lashuk, & E. E. Ovtchinnikov, *Block Locally Optimal Preconditioned Eigenvalue Xolvers (BLOPEX) in hypre and PETSc*, *SIAM J. Sci. Comput.* 29(5):2224–2239 (2007), DOI [`10.1137/060661624`](https://doi.org/10.1137/060661624) |
+| **Source / Revision** | [`lobpcg/blopex`](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c) audited at commit [`83b9896d`](https://github.com/lobpcg/blopex/commit/83b9896d) (2026-12-21; `blopex_matlab_gateway.c` 237 lines, [`blopex_matlab.m`](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab.m) 287 lines) |
+| **Authors / Maintainers** | Andrew V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)), Merico E. Argentati, Ilya Lashuk, Evgueni E. Ovtchinnikov ([`@evgueni-ovtchinnikov`](https://github.com/evgueni-ovtchinnikov)) |
+| **License** | MIT / Apache-2.0 |
+| **Primary Publication(s)** | A. V. Knyazev, M. E. Argentati, I. Lashuk, & E. E. Ovtchinnikov (2007), *SIAM J. Sci. Comput.* 29(5):2224–2239, DOI [`10.1137/060661624`](https://doi.org/10.1137/060661624) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-blopex_matlab_mex/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest $m$ eigenpairs of standard ($B = I$) and generalized ($B = B^* \succ 0$) Hermitian pencils in real or complex IEEE `double` (FP64) only; dispatches between `lobpcg_solve_complex` and `lobpcg_solve_double` solely via `mxIsComplex(prhs[1])` ([L56–L60](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c#L56-L60), [L121–L174](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c#L121-L174)).
+- **Trial Subspace & Operator Cost/Iter**: Delegates the entire LOBPCG loop to 2007 BLOPEX C (`blopex_abstract/krylov/lobpcg.c`; see [`../../c/blopex_c/README.md`](../../c/blopex_c/README.md)): 3-block $[X, W_{\mathcal{I}}, P_{\mathcal{I}}]$ with **1 block $A$-call and 1 block $B$-call** ($\le m$ vectors) executed via MATLAB MEX callbacks (`mexCallMATLAB`, [`blopex_matlab.m` L281](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab.m#L281)).
+- **Preconditioning, Residual, Stopping & Locking**: Uses 2007 BLOPEX out-of-order soft locking and Euclidean residual norm stopping, hardcoding `lobpcg_tol.relative = 1e-50` while forwarding user `absolute` tolerance ([L65–L66](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c#L65-L66)).
+- **Orthogonalization & Basis Selection**: Single-pass $B$-CholeskyQR (`dpotrf_redirect`/`zpotrf_redirect`, [L104–L111](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c#L104-L111)); **no** explicit $W_{\mathcal{I}} \perp_B X$ projection.
+- **Gram Assembly & Rayleigh--Ritz**: Always uses 2007 BLOPEX implicit diagonal blocks (`Lambda`, `I`) solved via redirected LAPACK `dsygv_redirect` / `zhegv_redirect` ([L104–L111](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c#L104-L111)).
+- **Stabilization, Restarts & Failure Recovery**: Inherits 2007 BLOPEX C's lack of `explicitGramFlag` and `condestG`, and its `sizeP = 0` indexing flaw on $P$-Cholesky failure.
+- **Linear Constraints $Y$ & Final Postprocessing**: Invariant linear constraints $Y$ only (`MatlabMultiVectorCreate(prhs[4])`, [L116](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c#L116)); **no** final exact Rayleigh--Ritz.
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard and generalized ($B \succ 0$); real and complex IEEE `double` (FP64) only (`BLOPEX_MATLAB_COMPLEX` detected from `mxIsComplex(prhs[1])`, lines 54–57). |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $B$-call** ($\le m$ vector apps each), routed back into MATLAB via `MatMultiVec` MEX callbacks (`mexCallMATLAB`). |
-| **Basis & Orthogonalization** | Delegates directly to 2007 `blopex_abstract/krylov/lobpcg.c`: single-pass $B$-CholeskyQR (`dpotrf_redirect`/`zpotrf_redirect`), **no** $W_{\mathcal{I}} \perp_B X$ projection. |
-| **Gram Assembly & Rayleigh--Ritz** | 2007 BLOPEX implicit diagonal Gram blocks (`Lambda`, `I`) solved via LAPACK `dsygv_redirect` / `zhegv_redirect` (lines 103–110). |
-| **Locking & Stopping** | 2007 BLOPEX out-of-order soft locking; hardcodes `lobpcg_tol.relative = 1e-50` while forwarding user `absolute` tolerance (lines 63–64). |
-| **Failure Recovery & Restarts** | Inherits BLOPEX C's unstabilized `sizeP = 0` indexing flaw (no `condestG` monitor, no sticky explicit-Gram switch). |
-| **Constraints $Y$ & Final Exact RR** | Invariant linear constraints $Y$ only (wrapped via `MatlabMultiVectorCreate(prhs[4])`, lines 113–117); **No** final exact Rayleigh--Ritz. |
-| **Parallelism & API** | Compiled C MEX gateway exposing a `lobpcg.m`-like signature (`blopex_matlab.m`), bridging `mxArray` matrices to BLOPEX's `mv_InterfaceInterpreter`. |
+### Architectural and Numerical Improvements
+- Fix complex-mode detection ([L56–L60](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c#L56-L60)) to inspect `X`, `A`, `B`, `T`, and `Y` rather than only `prhs[1]` (`operatorA`).
+- Upgrade the linked C core (`blopex_abstract/krylov/lobpcg.c`) to fix the `sizeP = 0` indexing bug and add $W_{\mathcal{I}} \perp_B X$, sticky scale-aware explicit Gram switching, precision-scaled `condestG` drop-$P$ restarts, and final exact Rayleigh--Ritz.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- `single` (FP32) and mixed-precision execution.
+- Unified non-$(A,B)$-invariant linear constraints $Y$.
+- `largest` eigenvalue selection and relative-tolerance configuration (`lobpcg_tol.relative` is hardcoded to `1e-50`).
 
-- Because `blopex_matlab_gateway.c` calls the 2007 C core directly, it inherits every finite-precision vulnerability of `blopex_abstract/krylov/lobpcg.c` (no $W \perp_B X$, no explicit Gram switch, `sizeP = 0` indexing bug, no `single` precision).
-- Complex-mode detection at line 54 inspects only `prhs[1]` (`operatorA`), so real `operatorA` with complex initial `X` or `operatorB` is not auto-detected as complex.
-- Callback overhead through `mexCallMATLAB` plus unmaintained build scripts make it strictly inferior to native MATLAB/Octave `lobpcg.m` Rev. 4.19.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Historically significant as a proof-of-concept showing BLOPEX's abstract multivector interface working from MATLAB, but superseded in every numerical and usability dimension by native `lobpcg.m` Rev. 4.19.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Do **not** adopt the legacy MEX callback wrapper for MATLAB/Octave workloads (native `lobpcg.m` already calls BLAS/LAPACK directly without callback overhead). Retain the clean separation between abstract multivector interfaces and C core only when modernizing `uLOBPCG`'s C core (see [`../../c/blopex_c/`](../../c/blopex_c/README.md)) for languages lacking native BLAS-3 performance.
+- **Adopt in Python & Octave/MATLAB prototypes**: Nothing from the MEX gateway layer; both Octave/MATLAB (`lobpcg.m`) and Python (`NumPy`/`SciPy`) invoke native BLAS-3/LAPACK directly without `mexCallMATLAB` callback overhead.
+- **Do not adopt**: C-to-MATLAB callback wrappers for native MATLAB/Octave execution.
 
 ## References & PDFs
 
 - Upstream source: [`blopex_matlab_gateway.c`](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab_gateway.c) and [`blopex_matlab.m`](https://github.com/lobpcg/blopex/blob/83b9896d/blopex_matlab/driver/blopex_matlab.m).
-- BLOPEX 2007 paper PDF: [`../../c/blopex_c/pdfs/knyazev2007_blopex_arxiv_0705.2626.pdf`](../../c/blopex_c/pdfs/knyazev2007_blopex_arxiv_0705.2626.pdf).
+- BLOPEX 2007 PDF: [`../../c/blopex_c/pdfs/knyazev2007_blopex_arxiv_0705.2626.pdf`](../../c/blopex_c/pdfs/knyazev2007_blopex_arxiv_0705.2626.pdf).
 - Local PDF directory index: [`pdfs/README.md`](pdfs/README.md)

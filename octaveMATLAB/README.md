@@ -28,7 +28,7 @@ octaveMATLAB/
 | [**`blopex_matlab` MEX**](blopex_matlab_mex/README.md) | `lobpcg/blopex` [`83b9896d`](https://github.com/lobpcg/blopex/commit/83b9896d) (2026-12-21, `blopex_matlab_gateway.c`) | `@lobpcg`, M. E. Argentati, I. Lashuk, `@evgueni-ovtchinnikov` | 1 $A$, 1 $B$ ($\le m$ each, MEX callback) | 2007 BLOPEX C 1-pass $B$-CholeskyQR; no $W \perp_B X$ | Implicit diag.; `dsygv`/`zhegv`; `sizeP = 0` flaw; real/complex FP64 | Invariant $Y$ / No |
 | [**Zhou & Neymeyr (2026)**](zhou_neymeyr_2026/README.md) | *NLAA* 33(2):e70078 (`arXiv:2601.04429v1`, [PDF](zhou_neymeyr_2026/pdfs/zhou2026_cluster_lobpcg_arxiv_2601.04429.pdf)) | Ming Zhou & Klaus Neymeyr (Univ. Rostock) | 1 $A$, 1 $M$ ($m = 1$) | Norm-free $M$-ortho ($\gamma = 10^{26}$) or shifted Jacobi | 2-D–4-D weighted RR; temporal aug. (`LOPCGa` / `TPCGa`); real FP64 | None / No |
 
-See each implementation's `README.md` for full architectural details, line-level findings, comparative assessment, adoption recommendations, and PDFs.
+See each implementation's `README.md` for its strictly LOBPCG-only algorithmic setup (pinned `#L...` links or exact paper formulas) and two-part split recommendations (specific-code architectural improvements vs. missing functionality, and `uLOBPCG` Python and Octave/MATLAB prototype guidance).
 
 ## Comparative Assessment & Adoption Roadmap for `uLOBPCG`
 

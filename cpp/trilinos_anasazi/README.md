@@ -1,58 +1,45 @@
-# Trilinos / Anasazi (`AnasaziLOBPCG.hpp` & `AnasaziLOBPCGSolMgr.hpp`)
+# Trilinos / Anasazi (`Anasazi::LOBPCG` & `LOBPCGSolMgr`)
 
-> Direct templated C++ realization of Hetmaniuk & Lehoucq (2006) featuring default full mutual $B$-orthogonalization via pluggable SVQB/DGKS `OrthoManager`, always-explicit Gram matrices, and external hard locking with tighter locking tolerances (`0.1 * tol`).
+*(Part of [`cpp/`](../README.md) in [`uLOBPCG`](../../README.md).)*
 
-*(Part of [`cpp/`](../README.md) in the [`uLOBPCG`](../../README.md) cross-language hub.)*
-
-## Provenance & Metadata
+## Provenance
 
 | Field | Details |
 | :--- | :--- |
-| **Upstream Repository / Source** | [`trilinos/Trilinos`](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp) |
-| **Audited Revision / Reference** | Audited at commit [`7af7f4c8`](https://github.com/trilinos/Trilinos/commit/7af7f4c8) (2024-06-24, lines 131–137, 627, 1387–1718) |
-| **Key Authors / Maintainers** | Ulrich L. Hetmaniuk & Richard B. Lehoucq (algorithm/original design), Heidi K. Thornquist ([`@hkthorn`](https://github.com/hkthorn)), Christopher G. Baker ([`@cgbaker`](https://github.com/cgbaker)) |
+| **Source / Revision** | [`trilinos/Trilinos`](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp) audited at commit [`7af7f4c8`](https://github.com/trilinos/Trilinos/commit/7af7f4c8) (2024-06-24; `AnasaziLOBPCG.hpp` 2,309 lines, [`AnasaziLOBPCGSolMgr.hpp`](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCGSolMgr.hpp) 1,076 lines) |
+| **Authors / Maintainers** | Ulrich L. Hetmaniuk, Richard B. Lehoucq, Heidi K. Thornquist ([`@hkthorn`](https://github.com/hkthorn)), Christopher G. Baker ([`@cgbaker`](https://github.com/cgbaker)) |
 | **License** | BSD-3-Clause |
-| **Primary Publication(s)** | U. L. Hetmaniuk & R. B. Lehoucq, *Basis Selection in LOBPCG*, *J. Comput. Phys.* 218(1):324–332 (2006), DOI [`10.1016/j.jcp.2006.02.007`](https://doi.org/10.1016/j.jcp.2006.02.007); C. G. Baker, U. L. Hetmaniuk, R. B. Lehoucq, & H. K. Thornquist, *ACM TOMS* 36(3):13 (2009), DOI [`10.1145/1527286.1527287`](https://doi.org/10.1145/1527286.1527287) |
+| **Primary Publication(s)** | U. L. Hetmaniuk & R. B. Lehoucq (2006), *J. Comput. Phys.* 218(1):324–332, DOI [`10.1016/j.jcp.2006.02.007`](https://doi.org/10.1016/j.jcp.2006.02.007); C. G. Baker et al. (2009), *ACM TOMS* 36(3):13, DOI [`10.1145/1527286.1527287`](https://doi.org/10.1145/1527286.1527287) |
 
-## Directory Structure
+## LOBPCG Algorithmic Setup Implemented
 
-```text
-trilinos_anasazi/
-├── README.md        # This architectural audit, comparative assessment, and adoption guide
-├── src/             # Source pointers, audited excerpts, patches, or adapters
-├── tests/           # Parity, precision, and regression tests
-├── benchmarks/      # Reproducible accuracy and timing harnesses
-├── docs/            # Line-by-line audit notes and issue tracking
-├── papers/          # TeX notes and BibTeX references
-└── pdfs/            # Open-access PDFs and git-ignored local_pdfs/
-```
+- **Problem & Precision**: Smallest or largest eigenpairs of standard ($M = I$) and generalized ($K x = \lambda M x$, $M = M^* \succ 0$) Hermitian pencils; templated `ScalarType` (`float`/`double`, real/complex).
+- **Trial Subspace & Operator Cost/Iter**: Three-block $[X, H, P]$ (where $H$ is the preconditioned residual block) with recursive updates of $K X, M X, K P, M P$. Costs **1 block $K$-call and 1 block $M$-call** ($\le \text{blockSize}$ vectors) per iteration inside `iterate()` ([L1318–L1540](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1318-L1540)).
+- **Preconditioning, Residual, Stopping & Locking**: Preconditions $R = K X - M X \Theta$ to $H$; stopping and **external hard locking** live in `LOBPCGSolMgr` with configurable tighter **`Locking Tolerance`** (default `0.1 * tol`), `Relative Locking Tolerance`, `Locking Quorum`, and `Max Locked` ([`AnasaziLOBPCGSolMgr.hpp` L177–L180](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCGSolMgr.hpp#L177-L180), [L359–L407](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCGSolMgr.hpp#L359-L407)).
+- **Orthogonalization & Basis Selection**: Direct realization of Hetmaniuk & Lehoucq (2006) Alg. 2 (`fullOrtho_ = true` by default, [L627](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L627)):
+  - Projects and $M$-orthonormalizes $H \perp_M [\text{auxVecs}, X, P]$ via pluggable `MatOrthoManager` (SVQB or DGKS, [L1386–L1405](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1386-L1405)).
+  - Constructs $M$-orthonormal $P \perp_M X_{\mathrm{new}}$ implicitly in $O(m^3)$ coefficient space using LAPACK `POTRF('U', ...)` + BLAS `TRSM` on $C^H M C$ ([L1623–L1718](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1623-L1718)).
+  - Optional `Full Ortho = false` mode reverts to non-mutually-orthogonal $[X, H, P]$ with generalized Rayleigh--Ritz.
+- **Gram Assembly & Rayleigh--Ritz**: Always assembles full explicit `KK, MM` Gram matrices and solves via `Utils::directSolver` ([L1549–L1591](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1549-L1591)).
+- **Stabilization, Restarts & Failure Recovery**: Throws `LOBPCGRitzFailure` when `nevLocal_ != localSize` (indefinite projected mass matrix, [L1589–L1590](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1589-L1590)); however, `LOBPCGSolMgr` recovery from `LOBPCGRitzFailure` (switching to `Full Ortho` or dropping $P$) is **inactive when `Full Ortho = true`**, and Cholesky failure at [L1682–L1701](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1682-L1701) throws an unrecovered `std::logic_error`/exception. No operator-drift refresh or `condestG` monitor.
+- **Linear Constraints $Y$ & Final Postprocessing**: Invariant auxiliary deflation vectors (`auxVecs_`, [L897–L905](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L897-L905), [L1087](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1087)); **no** final exact Rayleigh--Ritz.
 
-## Architecture & Algorithmic Profile
+## Recommendations for This Specific Code
 
-| Dimension | Audited Behavior |
-| :--- | :--- |
-| **Pencil & Precision** | Standard ($B = I$) and generalized ($B = B^* \succ 0$); templated scalar type (`float`/`double`, real/complex) over Epetra/Tpetra/Kokkos multivectors. |
-| **Operator Cost / Iter** | **1 block $A$-call, 1 block $B$-call** ($\le m$ single-vector apps each) via recursive $KX, MX$ updates. |
-| **Basis & Orthogonalization** | Defaults to `Full Ortho = true`: mutual $B$-orthogonalization $H \perp_M [X, P]$ via pluggable SVQB or DGKS `OrthoManager` plus Cholesky `POTRF`/`TRSM` on $C^H M C$ to construct $C_P \perp C_X$ (Hetmaniuk & Lehoucq Alg. 2). |
-| **Gram Assembly & Rayleigh--Ritz** | Always assembles full explicit `KK, MM` Gram matrices; solves generalized dense RR. |
-| **Locking & Stopping** | External hard locking in `LOBPCGSolMgr` with configurable tighter **`Locking Tolerance = 0.1 * tol`**, `Locking Quorum`, and `Max Locked` (lines 131–137). |
-| **Failure Recovery & Restarts** | `LOBPCGRitzFailure` recovery is active **only when `Full Ortho = false`**; no drift refreshes or `condestG` restarts when `Full Ortho = true`. |
-| **Constraints $Y$ & Final Exact RR** | Invariant auxiliary deflation vectors (`auxVecs_`) only; **No** final exact Rayleigh--Ritz. |
-| **Parallelism & API** | MPI + OpenMP + Kokkos GPUs through Trilinos `Tpetra`/`Thyra` traits and `StatusTest`/`OrthoManager` abstractions. |
+### Architectural and Numerical Improvements
+- **Enable drop-$P$ / rank-revealing recovery under `Full Ortho = true`**: Catch Cholesky failure in `POTRF` ([L1682–L1701](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1682-L1701)) and `LOBPCGRitzFailure` ([L1589](https://github.com/trilinos/Trilinos/blob/7af7f4c8/packages/anasazi/src/AnasaziLOBPCG.hpp#L1589)) even when `fullOrtho_ == true`, falling back to steepest descent $[X, H]$ or rank-revealing `svqbDrop`.
+- **Add condition-triggered $KX, MX$ refreshes** and **final exact Rayleigh--Ritz** across locked + converged vectors to eliminate accumulated drift in FP32 or tight-tolerance FP64.
+- **Add precision-scaled explicit-Gram / FP32 safeguards** for `ScalarType = float` / `std::complex<float>`.
 
-## Verified Findings & Notable Limitations
+### Missing Functionality
+- Unified non-$(A,B)$-invariant linear constraints $Y$ (beyond invariant `auxVecs_`).
+- `bestblockVectorX` tracking and graceful non-fatal return on late-stage breakdown.
+- Single-pass cheap fast-path orthogonalizer with automatic on-demand escalation to `Full Ortho` only when conditioning requires it.
 
-- Tighter locking margin (`0.1 * tol`) directly mitigates post-locking residual drift on degenerate spectra.
-- Disabling `LOBPCGRitzFailure` recovery whenever `Full Ortho = true` leaves the default mode unprotected against unexpected finite-precision Gram breakdown or FP32 loss of definiteness.
-- Lacks FP32/mixed-precision safeguards, operator drift refreshes, non-invariant constraints $Y$, and final exact Rayleigh--Ritz.
+## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-## Comparative Assessment
-
-Preserves 1-matvec efficiency while delivering higher basis conditioning than single-pass CholeskyQR through default HL full orthogonalization and clean software abstractions (`OrthoManager`, `0.1*tol` locking), at the expense of elevated inner-product cost on easy problems and missing recovery/postprocessing/FP32 safeguards.
-
-## Adoption Recommendations for `uLOBPCG`
-
-Adopt Anasazi's **pluggable `OrthoManager` policy interface** (switching seamlessly across 1-pass CholeskyQR, shifted CholeskyQR2, DGKS, and `svqbDrop`) and **tighter locking margin (`0.1 * tol` + locking quorum)**, while keeping exception/rank-deficiency recovery active even under full orthogonalization.
+- **Adopt in both Python and Octave/MATLAB prototypes**: Adopt Anasazi's **tighter locking tolerance (`0.1 * tol`) + locking quorum** (mitigating post-locking drift on degenerate clusters) and its **pluggable orthogonalization policy interface** (defaulting to low-cost 1-pass $B$-CholeskyQR + $W \perp_B X$, escalating on demand to HL full orthogonalization / SVQB / shifted CholeskyQR2).
+- **Do not adopt**: Disabling drop-$P$ failure recovery under full orthogonalization, throwing unrecovered exceptions on `POTRF` failure, or omitting final exact Rayleigh--Ritz.
 
 ## References & PDFs
 
