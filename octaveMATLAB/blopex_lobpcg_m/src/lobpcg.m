@@ -77,7 +77,9 @@ function [blockVectorX,lambda,varargout] = ...
 %     residualTolerance = n*sqrt(eps(class(blockVectorX))).
 %   * maxIterations - max number of iterations, by default,
 %     maxIterations = min(n,20).
-%   * verbosityLevel - either 0 (no info), 1, or 2 (with pictures);
+%   * verbosityLevel - either 0 (no info), 1, or 2 (with pictures, and a
+%     report of every n-by-blockSize or small block made or released, with
+%     the numbers and memory of those still referenced, gh-27362);
 %     by default, verbosityLevel = 0.
 %
 % Required output: blockVectorX and lambda (both class numeric) are
@@ -219,7 +221,9 @@ function [blockVectorX,lambda,varargout] = ...
 % residuals from them. If these are still numerically dependent, also by
 % the rcond of their Cholesky factor, the iterations go on with the
 % independent directions of the residuals, and stop only if none is left;
-% dependent directions P are reduced in the same way.
+% dependent directions P are reduced in the same way. Blocks no longer used
+% are released, and verbosityLevel = 2 reports every block made or released,
+% gh-27362 (as in SciPy).
 %
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %
@@ -476,6 +480,17 @@ if verbosityLevel
     fprintf('Tolerance %e and maximum number of iterations %i \n',...
         residualTolerance,maxIterations)
 end
+%With verbosityLevel 2, every n-by-blockSize or small block made or released
+%is reported, with the numbers and memory of those still referenced,
+%gh-27362 (as in SciPy); see memory_track
+if verbosityLevel > 1
+    memoryMonitor = struct('n', n, 'stage', 'setup', 'names', {{}}, ...
+        'sizes', zeros(0, 2), 'bytes', zeros(0, 1));
+else
+    memoryMonitor = [];
+end
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorY', blockVectorY);
 %constraints preprocessing
 % Constraint subspace is S = {x : Y'*B*x = 0} = C^\perp where C = B*Y (or Y).
 % Primal vectors X are projected B-orthogonally onto S via P_B.
@@ -497,6 +512,7 @@ if hasConstraints
     else
         blockVectorY = bsxfun(@rdivide, blockVectorY, colNormsY);
     end
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorY', blockVectorY);
 
     if isempty(operatorB)
         blockVectorBY = blockVectorY;
@@ -504,6 +520,7 @@ if hasConstraints
         if isnumeric(operatorB) && isa(operatorB, 'single') && ...
                 ~issparse(operatorB) && issparse(blockVectorY)
             blockVectorY = full(blockVectorY);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorY', blockVectorY);
         end
         if isnumeric(operatorB)
             blockVectorBY = mygather(operatorB*blockVectorY);
@@ -511,6 +528,7 @@ if hasConstraints
             blockVectorBY = mygather(feval(operatorB,blockVectorY));
         end
         check_output_size(blockVectorBY, size(blockVectorY), 'operatorB');
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorBY', blockVectorBY);
         % B-orthonormalize Y by Cholesky QR twice, as Q_C below, so that
         % Y'*B*Y = I: the B-orthogonal projections then need no solves with
         % Y'*B*Y, whose condition number is about cond(Y)^2
@@ -518,6 +536,8 @@ if hasConstraints
             gramYB = mygather(full(blockVectorY'*blockVectorBY));
             gramYB = (gramYB'+gramYB)*0.5;
             [cholYB, cholFlagYB] = chol(gramYB);
+            memoryMonitor = memory_track(memoryMonitor, 'gramYB', gramYB);
+            memoryMonitor = memory_track(memoryMonitor, 'cholYB', cholYB);
             if cholFlagYB ~= 0
                 error('BLOPEX:lobpcg:ConstraintsNotFullRank',...
                     ['The constraint matrix blockVectorY is not full rank ',...
@@ -533,8 +553,11 @@ if hasConstraints
             else
                 blockVectorBY = blockVectorBY / cholYB;
             end
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorY', blockVectorY);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorBY', blockVectorBY);
         end
         clear gramYB cholYB cholFlagYB
+        memoryMonitor = memory_release(memoryMonitor, 'gramYB', 'cholYB');
     end
 
     % Build an orthonormal basis Q_C for span(C), C = B*Y (or Y).
@@ -548,6 +571,7 @@ if hasConstraints
     else
         blockVectorQC = bsxfun(@rdivide, blockVectorBY, colNormsC);
     end
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorQC', blockVectorQC);
     % Cholesky QR twice (CholeskyQR2): the second pass makes Q_C orthonormal
     % to working precision also if C is ill-conditioned, which the first
     % pass alone does not, so the projections stay accurate; Q_C stays a
@@ -557,6 +581,8 @@ if hasConstraints
         gramC = mygather(full(blockVectorQC'*blockVectorQC));
         gramC = (gramC'+gramC)*0.5;
         [cholPass, cholFlagC] = chol(gramC);
+        memoryMonitor = memory_track(memoryMonitor, 'gramC', gramC);
+        memoryMonitor = memory_track(memoryMonitor, 'cholPass', cholPass);
         if cholFlagC ~= 0
             error('BLOPEX:lobpcg:ConstraintsNotFullRank',...
                 'The constraint matrix blockVectorY is not full rank.');
@@ -571,15 +597,21 @@ if hasConstraints
         else
             cholC = cholPass*cholC; %upper triangular, C = Q_C*cholC
         end
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorQC', blockVectorQC);
+        memoryMonitor = memory_track(memoryMonitor, 'cholC', cholC);
     end
     % Keep only Q_C (and Y if operatorB is given): B*Y = Q_C*coordBY with
     % the small upper triangular coordBY, so B*Y itself is not stored
     if isempty(operatorB)
         blockVectorY = [];
+        memoryMonitor = memory_release(memoryMonitor, 'blockVectorY');
     else
         coordBY = cholC*diag(colNormsC);
+        memoryMonitor = memory_track(memoryMonitor, 'coordBY', coordBY);
     end
     clear blockVectorBY colNormsY colNormsC gramC cholC cholPass cholFlagC qrPass gramYB
+    memoryMonitor = memory_release(memoryMonitor, 'blockVectorBY', 'gramC', 'cholC', ...
+        'cholPass');
 
     if ~isempty(operatorT)
         blockVectorTQC = mygather(feval(operatorT, blockVectorQC));
@@ -587,11 +619,14 @@ if hasConstraints
         if isa(blockVectorQC, 'double') && isa(blockVectorTQC, 'single')
             blockVectorTQC = double(blockVectorTQC);
         end
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorTQC', blockVectorTQC);
         gramYT = mygather(full(blockVectorQC'*blockVectorTQC));
+        memoryMonitor = memory_track(memoryMonitor, 'gramYT', gramYT);
         gramYTNorm = norm(gramYT, 'fro');
         if norm(gramYT - gramYT', 'fro') <= ...
                 1e-6 * max(gramYTNorm, eps(class(gramYT)))
             gramYT = (gramYT'+gramYT)*0.5;
+            memoryMonitor = memory_track(memoryMonitor, 'gramYT', gramYT);
         end
         clear gramYTNorm
         % operatorT singular on the constraints, e.g., one that already
@@ -605,18 +640,22 @@ if hasConstraints
                 'is projected orthogonally onto their complement.']);
             blockVectorTQC = [];
             gramYT = [];
+            memoryMonitor = memory_release(memoryMonitor, 'blockVectorTQC', 'gramYT');
         end
     end
 
     if ~issparse(blockVectorX) && isa(blockVectorX, 'single')
         if issparse(blockVectorQC)
             blockVectorQC = full(blockVectorQC);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorQC', blockVectorQC);
         end
         if issparse(blockVectorY)
             blockVectorY = full(blockVectorY);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorY', blockVectorY);
         end
         if ~isempty(operatorT) && issparse(blockVectorTQC)
             blockVectorTQC = full(blockVectorTQC);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorTQC', blockVectorTQC);
         end
     end
 
@@ -629,6 +668,8 @@ if hasConstraints
             else
                 blockVectorX = blockVectorX - blockVectorQC*projCoeffX;
             end
+            memoryMonitor = memory_track(memoryMonitor, 'projCoeffX', projCoeffX);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
         else
             projCoeffX = coordBY'*mygather(full(blockVectorQC'*blockVectorX));
             if issparse(blockVectorX) && issparse(blockVectorY) && isa(projCoeffX, 'double')
@@ -636,12 +677,15 @@ if hasConstraints
             else
                 blockVectorX = blockVectorX - blockVectorY*projCoeffX;
             end
+            memoryMonitor = memory_track(memoryMonitor, 'projCoeffX', projCoeffX);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
         end
     end
     colNormsXAfter = mygather(full(sqrt(sum(conj(blockVectorX) .* blockVectorX, 1))));
     constraintsCollapsed = any(colNormsXBefore > 0 & ...
         colNormsXAfter <= sqrt(eps(class(colNormsXAfter))) * colNormsXBefore);
     clear projCoeffX projPass colNormsXBefore colNormsXAfter
+    memoryMonitor = memory_release(memoryMonitor, 'projCoeffX');
 else
     constraintsCollapsed = false;
 end
@@ -657,6 +701,7 @@ if isempty(operatorB)
         gramXBX=(gramXBX+gramXBX')*0.5;
     end
     [gramXBX,cholFlag]=chol(gramXBX);
+    memoryMonitor = memory_track(memoryMonitor, 'gramXBX', gramXBX);
     if cholFlag == 0 && hasConstraints && blockSize > 1
         cholColNorms = sqrt(sum(conj(gramXBX) .* gramXBX, 1));
         if any(real(diag(gramXBX))' <= 4 * sqrt(eps(class(gramXBX))) * cholColNorms)
@@ -669,6 +714,7 @@ if isempty(operatorB)
             'The initial approximation after constraints is not full rank');
     end
     blockVectorX = blockVectorX/gramXBX;
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
 else
     %[blockVectorX,blockVectorBX] = orth(operatorB,blockVectorX);
     if hasConstraints && constraintsCollapsed
@@ -683,11 +729,13 @@ else
         blockVectorBX = mygather(feval(operatorB,blockVectorX));
     end
     check_output_size(blockVectorBX, size(blockVectorX), 'operatorB');
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
     gramXBX=mygather(blockVectorX'*blockVectorBX);
     if ~isreal(gramXBX)
         gramXBX=(gramXBX+gramXBX')*0.5;
     end
     [gramXBX,cholFlag]=chol(gramXBX);
+    memoryMonitor = memory_track(memoryMonitor, 'gramXBX', gramXBX);
     if cholFlag == 0 && hasConstraints && blockSize > 1
         cholColNorms = sqrt(sum(conj(gramXBX) .* gramXBX, 1));
         if any(real(diag(gramXBX))' <= 4 * sqrt(eps(class(gramXBX))) * cholColNorms)
@@ -703,7 +751,12 @@ else
     end
     blockVectorX = blockVectorX/gramXBX;
     blockVectorBX = blockVectorBX/gramXBX;
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
 end
+%gramXBX is not used anymore, gh-27362
+clear gramXBX
+memoryMonitor = memory_release(memoryMonitor, 'gramXBX');
 % Checking if the problem is big enough for the algorithm,
 % i.e. n-sizeY > 5*blockSize
 % Theoretically, the algorithm should be able to run if
@@ -714,16 +767,11 @@ if n-sizeY < 5*blockSize
         'The problem size is too small, relative to the block size.',...
         'Try using eig() or eigs() instead.');
 end
-% Preallocation
+% Preallocation; R, A*R and B*R are made in each iteration, and P, A*P and
+% B*P by its update, so that none is kept while not used, gh-27362
 residualNormsHistory=zeros(blockSize,maxIterations+2);
 lambdaHistory=zeros(blockSize,maxIterations+2);
 condestGhistory=zeros(1,maxIterations+1);
-blockVectorP=zeros(n,blockSize, 'like', blockVectorX);
-if ~isempty(operatorB)
-    %like operatorB*X, which may differ from X in class or sparsity
-    blockVectorBR=zeros(n,blockSize, 'like', blockVectorBX);
-    blockVectorBP=zeros(n,blockSize, 'like', blockVectorBX);
-end
 %Initial settings for the loop
 if isnumeric(operatorA)
     blockVectorAX = mygather(operatorA*blockVectorX);
@@ -731,21 +779,20 @@ else
     blockVectorAX = mygather(feval(operatorA,blockVectorX));
 end
 check_output_size(blockVectorAX, size(blockVectorX), 'operatorA');
-%like operatorA*X, which may differ from X in class, e.g., if operatorA
-%is single, or sparsity, e.g., if operatorA is full and X sparse; the
-%class of A*R sets the switch to explicit Gram matrices, as in SciPy
-blockVectorAR=zeros(n,blockSize, 'like', blockVectorAX);
-blockVectorAP=zeros(n,blockSize, 'like', blockVectorAX);
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorAX', blockVectorAX);
 if hasConstraints
     if ~issparse(blockVectorAX) && isa(blockVectorAX, 'single')
         if issparse(blockVectorQC)
             blockVectorQC = full(blockVectorQC);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorQC', blockVectorQC);
         end
         if issparse(blockVectorY)
             blockVectorY = full(blockVectorY);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorY', blockVectorY);
         end
         if ~isempty(operatorT) && issparse(blockVectorTQC)
             blockVectorTQC = full(blockVectorTQC);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorTQC', blockVectorTQC);
         end
     end
     if isempty(operatorB)
@@ -762,9 +809,11 @@ if hasConstraints
         end
     end
     check_output_size(blockVectorAY, [n, sizeY], 'operatorA');
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorAY', blockVectorAY);
 end
 gramXAX = mygather(full(blockVectorX'*blockVectorAX));
 gramXAX = (gramXAX + gramXAX')*0.5;
+memoryMonitor = memory_track(memoryMonitor, 'gramXAX', gramXAX);
 if ~all(isfinite(gramXAX(:)))
     error('BLOPEX:lobpcg:InitialGramNotFinite',...
         'blockVectorX''*operatorA*blockVectorX is not finite.');
@@ -775,15 +824,23 @@ end
 [coordX,gramXAX]=eig(gramXAX);
 [lambda,order]=sort(real(diag(gramXAX))); %eig may not sort the eigenvalues
 coordX=coordX(:,order);
+memoryMonitor = memory_track(memoryMonitor, 'gramXAX', gramXAX);
+memoryMonitor = memory_track(memoryMonitor, 'coordX', coordX);
 if issparse(blockVectorX)
     coordX=sparse(coordX);
+    memoryMonitor = memory_track(memoryMonitor, 'coordX', coordX);
 end
 blockVectorX  =  blockVectorX*coordX;
 blockVectorAX = blockVectorAX*coordX;
 if ~isempty(operatorB)
     blockVectorBX = blockVectorBX*coordX;
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
 end
-clear coordX
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorAX', blockVectorAX);
+%gramXAX of the initial step is not used anymore, gh-27362
+clear coordX gramXAX
+memoryMonitor = memory_release(memoryMonitor, 'coordX', 'gramXAX');
 condestGhistory(1)=-log10(eps(class(lambda)))/2; %if too small cause unnecessary restarts
 lambdaHistory(1:blockSize,1) = mygather(lambda);
 activeMask = true(blockSize,1);
@@ -809,6 +866,9 @@ if ~hasConstraints || isempty(operatorB)
     coordBY = [];
 end
 for iterationNumber=1:maxIterations+1
+    if ~isempty(memoryMonitor)
+        memoryMonitor.stage = sprintf('iteration %i', iterationNumber);
+    end
     
     %     %Computing the active residuals
     %     if isempty(operatorB)
@@ -850,6 +910,12 @@ for iterationNumber=1:maxIterations+1
     %recomputed before the iterations stop, if no direction is left
     residualRefreshed = 0;
     stopIterations = false;
+    %B*R, and A*R below, are made in each iteration, gh-27362, like
+    %operatorB*X, which may differ from X in class or sparsity
+    if ~isempty(operatorB)
+        blockVectorBR = zeros(n,blockSize, 'like', blockVectorBX);
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorBR', blockVectorBR);
+    end
     for residualPass = 1:2
         if residualPass == 2
             if verbosityLevel
@@ -867,7 +933,9 @@ for iterationNumber=1:maxIterations+1
                 else
                     blockVectorBX = mygather(feval(operatorB,blockVectorX));
                 end
+                memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
             end
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorAX', blockVectorAX);
             residualRefreshed = 1;
             axFresh = true;
         end
@@ -905,20 +973,25 @@ for iterationNumber=1:maxIterations+1
             end
         end
     
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorR', blockVectorR);
         %Projecting all residuals onto C^\perp = (B*Y)^\perp before measuring norms
         if hasConstraints
             if ~issparse(blockVectorR) && isa(blockVectorR, 'single')
                 if issparse(blockVectorQC)
                     blockVectorQC = full(blockVectorQC);
+                    memoryMonitor = memory_track(memoryMonitor, 'blockVectorQC', blockVectorQC);
                 end
                 if issparse(blockVectorY)
                     blockVectorY = full(blockVectorY);
+                    memoryMonitor = memory_track(memoryMonitor, 'blockVectorY', blockVectorY);
                 end
                 if ~isempty(operatorT) && issparse(blockVectorTQC)
                     blockVectorTQC = full(blockVectorTQC);
+                    memoryMonitor = memory_track(memoryMonitor, 'blockVectorTQC', blockVectorTQC);
                 end
                 if issparse(blockVectorAY)
                     blockVectorAY = full(blockVectorAY);
+                    memoryMonitor = memory_track(memoryMonitor, 'blockVectorAY', blockVectorAY);
                 end
             end
             for projPass = 1:2
@@ -928,8 +1001,11 @@ for iterationNumber=1:maxIterations+1
                 else
                     blockVectorR = blockVectorR - blockVectorQC*projCoeffR;
                 end
+                memoryMonitor = memory_track(memoryMonitor, 'projCoeffR', projCoeffR);
+                memoryMonitor = memory_track(memoryMonitor, 'blockVectorR', blockVectorR);
             end
             clear projCoeffR projPass
+            memoryMonitor = memory_release(memoryMonitor, 'projCoeffR');
         end
     
         residualNorms = mygather(full(sqrt(sum(conj(blockVectorR).*blockVectorR)')));
@@ -1005,7 +1081,9 @@ for iterationNumber=1:maxIterations+1
         if ~isreal(gramRBR)
             gramRBR=(gramRBR+gramRBR')*0.5;
         end
+        memoryMonitor = memory_track(memoryMonitor, 'gramRBR', gramRBR);
         [cholRBR,cholFlag]=chol(gramRBR);
+        memoryMonitor = memory_track(memoryMonitor, 'cholRBR', cholRBR);
         if cholFlag == 0 && ill_conditioned_factor(cholRBR)
             cholFlag = -1; %numerically dependent, gh-27325
         end
@@ -1025,15 +1103,18 @@ for iterationNumber=1:maxIterations+1
         %Keep the independent directions of the residuals, in the first of
         %the active columns, marked by activeRMask, gh-27325
         if isempty(operatorB)
-            reducedR = b_orthonormalize_reduce(gramRBR, ...
-                blockVectorR(:,activeMask), [], [], blockVectorX, [], ...
-                blockVectorQC, blockVectorY, coordBY, [], false, mygather);
+            [reducedR, ~, ~, memoryMonitor] = b_orthonormalize_reduce( ...
+                gramRBR, blockVectorR(:,activeMask), [], [], blockVectorX, [], ...
+                blockVectorQC, blockVectorY, coordBY, [], false, mygather, ...
+                memoryMonitor);
         else
-            [reducedR, reducedBR] = b_orthonormalize_reduce(gramRBR, ...
-                blockVectorR(:,activeMask), blockVectorBR(:,activeMask), ...
+            [reducedR, reducedBR, ~, memoryMonitor] = b_orthonormalize_reduce( ...
+                gramRBR, blockVectorR(:,activeMask), blockVectorBR(:,activeMask), ...
                 [], blockVectorX, blockVectorBX, blockVectorQC, ...
-                blockVectorY, coordBY, [], false, mygather);
+                blockVectorY, coordBY, [], false, mygather, memoryMonitor);
+            memoryMonitor = memory_track(memoryMonitor, 'reducedBR', reducedBR);
         end
+        memoryMonitor = memory_track(memoryMonitor, 'reducedR', reducedR);
         if ~isempty(reducedR)
             activeIdx = find(activeMask);
             activeRMask = false(blockSize, 1);
@@ -1066,10 +1147,13 @@ for iterationNumber=1:maxIterations+1
         break
     end
     clear gramRBR cholRBR reducedR reducedBR activeIdx;
+    memoryMonitor = memory_release(memoryMonitor, 'gramRBR', 'cholRBR', 'reducedR', ...
+        'reducedBR');
     if hasConstraints
         for projPass = 1:2
             if isempty(operatorB)
                 alphaR = mygather(blockVectorQC'*blockVectorR(:,activeRMask));
+                memoryMonitor = memory_track(memoryMonitor, 'alphaR', alphaR);
                 if issparse(blockVectorR) && issparse(blockVectorQC) && isa(alphaR, 'double')
                     blockVectorR(:,activeRMask) = blockVectorR(:,activeRMask) - ...
                         blockVectorQC*sparse(alphaR);
@@ -1080,6 +1164,7 @@ for iterationNumber=1:maxIterations+1
             else
                 alphaR = coordBY'*mygather(full(blockVectorQC'*...
                     blockVectorR(:,activeRMask)));
+                memoryMonitor = memory_track(memoryMonitor, 'alphaR', alphaR);
                 if issparse(blockVectorR) && issparse(blockVectorY) && isa(alphaR, 'double')
                     blockVectorR(:,activeRMask) = blockVectorR(:,activeRMask) - ...
                         blockVectorY*sparse(alphaR);
@@ -1097,8 +1182,14 @@ for iterationNumber=1:maxIterations+1
             end
         end
         clear alphaR projPass
+        memoryMonitor = memory_release(memoryMonitor, 'alphaR');
     end
     
+    %like operatorA*X, which may differ from X in class, e.g., if operatorA
+    %is single, or sparsity, e.g., if operatorA is full and X sparse; the
+    %class of A*R sets the switch to explicit Gram matrices, as in SciPy
+    blockVectorAR = zeros(n,blockSize, 'like', blockVectorAX);
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorAR', blockVectorAR);
     if isnumeric(operatorA)
         blockVectorAR(:,activeRMask) = ...
             mygather(operatorA*blockVectorR(:,activeRMask));
@@ -1149,6 +1240,8 @@ for iterationNumber=1:maxIterations+1
     gramXAR=mygather(full(blockVectorAX'*blockVectorR(:,activeRMask)));
     gramRAR=mygather(full(blockVectorAR(:,activeRMask)'*blockVectorR(:,activeRMask)));
     gramRAR=(gramRAR'+gramRAR)*0.5;
+    memoryMonitor = memory_track(memoryMonitor, 'gramXAR', gramXAR);
+    memoryMonitor = memory_track(memoryMonitor, 'gramRAR', gramRAR);
     
     if explicitGramFlag
         gramXAX=mygather(full(blockVectorAX'*blockVectorX));
@@ -1166,6 +1259,10 @@ for iterationNumber=1:maxIterations+1
         end
         gramXBX=(gramXBX'+gramXBX)*0.5;
         gramRBR=(gramRBR'+gramRBR)*0.5;
+        memoryMonitor = memory_track(memoryMonitor, 'gramXAX', gramXAX);
+        memoryMonitor = memory_track(memoryMonitor, 'gramXBX', gramXBX);
+        memoryMonitor = memory_track(memoryMonitor, 'gramRBR', gramRBR);
+        memoryMonitor = memory_track(memoryMonitor, 'gramXBR', gramXBR);
         
     end
     
@@ -1189,12 +1286,15 @@ for iterationNumber=1:maxIterations+1
             %P'*(A*P) in the Rayleigh-Ritz step below
             skewedPBP = is_skewed(gramPBP);
         end
+        memoryMonitor = memory_track(memoryMonitor, 'gramPBP', gramPBP);
         if ~skewedPBP
             if ~isreal(gramPBP)
                 gramPBP=(gramPBP+gramPBP')*0.5;
+                memoryMonitor = memory_track(memoryMonitor, 'gramPBP', gramPBP);
             end
             %gramPBP is kept for b_orthonormalize_reduce
             [cholPBP,cholFlag]=chol(gramPBP);
+            memoryMonitor = memory_track(memoryMonitor, 'cholPBP', cholPBP);
             if cholFlag == 0 && ill_conditioned_factor(cholPBP)
                 cholFlag = -1; %numerically dependent, gh-27325
             end
@@ -1216,17 +1316,21 @@ for iterationNumber=1:maxIterations+1
             end
         else
             if isempty(operatorB)
-                [reducedP, ~, reducedAP] = b_orthonormalize_reduce( ...
+                [reducedP, ~, reducedAP, memoryMonitor] = b_orthonormalize_reduce( ...
                     gramPBP, blockVectorP(:,activeMask), [], ...
                     blockVectorAP(:,activeMask), [], [], blockVectorQC, ...
-                    blockVectorY, coordBY, blockVectorAY, false, mygather);
+                    blockVectorY, coordBY, blockVectorAY, false, mygather, ...
+                    memoryMonitor);
             else
-                [reducedP, reducedBP, reducedAP] = b_orthonormalize_reduce( ...
-                    gramPBP, blockVectorP(:,activeMask), ...
+                [reducedP, reducedBP, reducedAP, memoryMonitor] = ...
+                    b_orthonormalize_reduce(gramPBP, blockVectorP(:,activeMask), ...
                     blockVectorBP(:,activeMask), blockVectorAP(:,activeMask), ...
                     [], [], blockVectorQC, blockVectorY, coordBY, ...
-                    blockVectorAY, true, mygather);
+                    blockVectorAY, true, mygather, memoryMonitor);
+                memoryMonitor = memory_track(memoryMonitor, 'reducedBP', reducedBP);
             end
+            memoryMonitor = memory_track(memoryMonitor, 'reducedP', reducedP);
+            memoryMonitor = memory_track(memoryMonitor, 'reducedAP', reducedAP);
             if isempty(reducedP)
                 %no warning by default, as for the other restarts and in
                 %SciPy, since lobpcg goes on without P in this step
@@ -1253,10 +1357,13 @@ for iterationNumber=1:maxIterations+1
             end
         end
         clear gramPBP cholPBP reducedP reducedBP reducedAP activeIdx
+        memoryMonitor = memory_release(memoryMonitor, 'gramPBP', 'cholPBP', 'reducedP', ...
+            'reducedBP', 'reducedAP');
         if hasConstraints && ~restart
             for projPass = 1:2
                 if isempty(operatorB)
                     alphaP = mygather(blockVectorQC'*blockVectorP(:,activePMask));
+                    memoryMonitor = memory_track(memoryMonitor, 'alphaP', alphaP);
                     if issparse(blockVectorP) && issparse(blockVectorQC) && isa(alphaP, 'double')
                         blockVectorP(:,activePMask) = blockVectorP(:,activePMask) - ...
                             blockVectorQC*sparse(alphaP);
@@ -1274,6 +1381,7 @@ for iterationNumber=1:maxIterations+1
                 else
                     alphaP = coordBY'*mygather(full(blockVectorQC'*...
                         blockVectorP(:,activePMask)));
+                    memoryMonitor = memory_track(memoryMonitor, 'alphaP', alphaP);
                     if issparse(blockVectorP) && issparse(blockVectorY) && isa(alphaP, 'double')
                         blockVectorP(:,activePMask) = blockVectorP(:,activePMask) - ...
                             blockVectorY*sparse(alphaP);
@@ -1298,6 +1406,7 @@ for iterationNumber=1:maxIterations+1
                 end
             end
             clear alphaP projPass
+            memoryMonitor = memory_release(memoryMonitor, 'alphaP');
         end
     end
     if restart
@@ -1314,6 +1423,9 @@ for iterationNumber=1:maxIterations+1
                 blockVectorP(:,activePMask)));
             gramPAP=mygather(full(blockVectorAP(:,activePMask)'*...
                 blockVectorP(:,activePMask)));
+            memoryMonitor = memory_track(memoryMonitor, 'gramXAP', gramXAP);
+            memoryMonitor = memory_track(memoryMonitor, 'gramRAP', gramRAP);
+            memoryMonitor = memory_track(memoryMonitor, 'gramPAP', gramPAP);
             %A*P is updated by the recurrence, never recomputed, so P'*(A*P)
             %is Hermitian only while A*P stays consistent with operatorA
             %times P. Past stagnation, P is rounding noise, the two terms of
@@ -1333,6 +1445,7 @@ for iterationNumber=1:maxIterations+1
                 continue
             end
             gramPAP=(gramPAP'+gramPAP)*0.5;
+            memoryMonitor = memory_track(memoryMonitor, 'gramPAP', gramPAP);
             
             if explicitGramFlag
                 gramA = [ gramXAX     gramXAR     gramXAP
@@ -1344,7 +1457,9 @@ for iterationNumber=1:maxIterations+1
                     gramXAP'      gramRAP'  gramPAP ];
             end
             
+            memoryMonitor = memory_track(memoryMonitor, 'gramA', gramA);
             clear gramXAP  gramRAP gramPAP
+            memoryMonitor = memory_release(memoryMonitor, 'gramXAP', 'gramRAP', 'gramPAP');
             
             if isempty(operatorB)
                 gramXBP=mygather(full(blockVectorX'*blockVectorP(:,activePMask)));
@@ -1356,6 +1471,8 @@ for iterationNumber=1:maxIterations+1
                     blockVectorP(:,activePMask)));
                 %or blockVectorR(:,activeRMask)'*blockVectorBP(:,activePMask);
             end
+            memoryMonitor = memory_track(memoryMonitor, 'gramXBP', gramXBP);
+            memoryMonitor = memory_track(memoryMonitor, 'gramRBP', gramRBP);
             
             if explicitGramFlag
                 if isempty(operatorB)
@@ -1366,10 +1483,12 @@ for iterationNumber=1:maxIterations+1
                         blockVectorP(:,activePMask)));
                 end
                 gramPBP=(gramPBP'+gramPBP)*0.5;
+                memoryMonitor = memory_track(memoryMonitor, 'gramPBP', gramPBP);
                 gramB = [ gramXBX  gramXBR  gramXBP
                     gramXBR' gramRBR  gramRBP
                     gramXBP' gramRBP' gramPBP ];
                 clear   gramPBP
+                memoryMonitor = memory_release(memoryMonitor, 'gramPBP');
             else
                 gramClass = class(gramA); %as for the [X R] Gram matrix below
                 gramB=[eye(blockSize,gramClass) ...
@@ -1379,7 +1498,9 @@ for iterationNumber=1:maxIterations+1
                     gramXBP' gramRBP' eye(activePSize,gramClass) ];
             end
             
+            memoryMonitor = memory_track(memoryMonitor, 'gramB', gramB);
             clear gramXBP  gramRBP;
+            memoryMonitor = memory_release(memoryMonitor, 'gramXBP', 'gramRBP');
             
         else
             
@@ -1389,13 +1510,18 @@ for iterationNumber=1:maxIterations+1
                 gramB = [ gramXBX  gramXBR
                     gramXBR' gramRBR  ];  %computed R'*B*R, as in SciPy
                 clear gramXAX gramXBX gramXBR gramRBR
+                memoryMonitor = memory_release(memoryMonitor, 'gramXAX', 'gramXBX', ...
+                    'gramXBR', 'gramRBR');
             else
                 gramA = [ diag(lambda)  gramXAR
                     gramXAR'        gramRAR  ];
                 gramB = eye(blockSize+activeRSize, class(gramA));
             end
             
+            memoryMonitor = memory_track(memoryMonitor, 'gramA', gramA);
+            memoryMonitor = memory_track(memoryMonitor, 'gramB', gramB);
             clear gramXAR gramRAR;
+            memoryMonitor = memory_release(memoryMonitor, 'gramXAR', 'gramRAR');
             
         end
         
@@ -1412,6 +1538,7 @@ for iterationNumber=1:maxIterations+1
         % Inf, fail in the same way, since chol may not detect them
         if all(isfinite(gramA(:))) && all(isfinite(gramB(:)))
             [cholGramB, cholFlagGramB] = chol(gramB);
+            memoryMonitor = memory_track(memoryMonitor, 'cholGramB', cholGramB);
         else
             cholFlagGramB = 1;
         end
@@ -1453,6 +1580,10 @@ for iterationNumber=1:maxIterations+1
         
     end
     
+    %The blocks of gramA and gramB are not used anymore, gh-27362
+    clear gramXAX gramXAR gramRAR gramXBX gramXBR gramRBR
+    memoryMonitor = memory_release(memoryMonitor, 'gramXAX', 'gramXAR', ...
+        'gramRAR', 'gramXBX', 'gramXBR', 'gramRBR');
     if cholFlagGramB ~= 0
         warning('BLOPEX:lobpcg:GramNotPositiveDefinite',...
             ['The Gram matrices of [X R] are not finite or not positive ',...
@@ -1465,12 +1596,16 @@ for iterationNumber=1:maxIterations+1
     % to QZ (see the chol call above): the Ritz pairs come from the factor,
     % as in eigh in SciPy (scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py on
     % main, lines 881-913), with ascending lambda and gramB-orthonormal coordX
-    [coordX,lambda]=rayleigh_ritz(gramA,cholGramB,blockSize);
+    [coordX,lambda,memoryMonitor]=rayleigh_ritz(gramA,cholGramB,blockSize,...
+        memoryMonitor);
+    memoryMonitor = memory_track(memoryMonitor, 'coordX', coordX);
     
     clear gramA gramB cholGramB
+    memoryMonitor = memory_release(memoryMonitor, 'gramA', 'gramB', 'cholGramB');
     
     if issparse(blockVectorX)
         coordX=sparse(coordX);
+        memoryMonitor = memory_track(memoryMonitor, 'coordX', coordX);
     end
     
     if ~restart
@@ -1501,12 +1636,27 @@ for iterationNumber=1:maxIterations+1
         end
     end
     
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorP', blockVectorP);
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorAP', blockVectorAP);
+    if ~isempty(operatorB)
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorBP', blockVectorBP);
+    end
+    %R, A*R and B*R are made again in the next iteration, gh-27362
+    blockVectorR = [];
+    blockVectorAR = [];
+    blockVectorBR = [];
+    memoryMonitor = memory_release(memoryMonitor, 'blockVectorR', 'blockVectorAR', ...
+        'blockVectorBR');
     blockVectorX = blockVectorX*coordX(1:blockSize,:) + blockVectorP;
     blockVectorAX = blockVectorAX*coordX(1:blockSize,:) + blockVectorAP;
     if ~isempty(operatorB)
         blockVectorBX = blockVectorBX*coordX(1:blockSize,:) + blockVectorBP;
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
     end
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorAX', blockVectorAX);
     clear coordX
+    memoryMonitor = memory_release(memoryMonitor, 'coordX');
     axFresh = false; %A*X and B*X are now updated by the recurrence
     if hasConstraints
         for projPass = 1:2
@@ -1540,8 +1690,15 @@ for iterationNumber=1:maxIterations+1
                     blockVectorAX = blockVectorAX - blockVectorAY*alphaX;
                 end
             end
+            memoryMonitor = memory_track(memoryMonitor, 'alphaX', alphaX);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorAX', blockVectorAX);
+            if ~isempty(operatorB)
+                memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
+            end
         end
         clear alphaX projPass
+        memoryMonitor = memory_release(memoryMonitor, 'alphaX');
     end
     %%end RR
     
@@ -1556,6 +1713,16 @@ for iterationNumber=1:maxIterations+1
     end
 end
 %The main step of the method was the CG cycle: end
+%Release what only the iterations use, gh-27362
+clear blockVectorR blockVectorAR blockVectorBR blockVectorP blockVectorAP
+clear blockVectorBP gramRBR cholRBR reducedR reducedBR gramA gramB cholGramB coordX
+memoryMonitor = memory_release(memoryMonitor, 'blockVectorR', 'blockVectorAR', ...
+    'blockVectorBR', 'blockVectorP', 'blockVectorAP', 'blockVectorBP', ...
+    'gramRBR', 'cholRBR', 'reducedR', 'reducedBR', 'gramA', 'gramB', ...
+    'cholGramB', 'coordX');
+if ~isempty(memoryMonitor)
+    memoryMonitor.stage = 'postprocessing';
+end
 %Postprocessing
 %The last iterate is postprocessed, not the one with the smallest mean
 %residual norm, as SciPy does (lobpcg.py on main, lines 702-707, 989-993
@@ -1578,6 +1745,8 @@ if hasConstraints
             else
                 blockVectorX = blockVectorX - blockVectorQC*projCoeffX;
             end
+            memoryMonitor = memory_track(memoryMonitor, 'projCoeffX', projCoeffX);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
         else
             projCoeffX = coordBY'*mygather(full(blockVectorQC'*blockVectorX));
             if issparse(blockVectorX) && issparse(blockVectorY) && isa(projCoeffX, 'double')
@@ -1585,9 +1754,12 @@ if hasConstraints
             else
                 blockVectorX = blockVectorX - blockVectorY*projCoeffX;
             end
+            memoryMonitor = memory_track(memoryMonitor, 'projCoeffX', projCoeffX);
+            memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
         end
     end
     clear projCoeffX projPass
+    memoryMonitor = memory_release(memoryMonitor, 'projCoeffX');
 end
 %Making sure blockVectorX's are "exactly" othonormalized by final "exact" RR
 if isempty(operatorB)
@@ -1598,16 +1770,20 @@ else
     else
         blockVectorBX = mygather(feval(operatorB,blockVectorX));
     end
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
     gramXBX = mygather(full(blockVectorX'*blockVectorBX));
 end
 gramXBX=(gramXBX'+gramXBX)*0.5;
+memoryMonitor = memory_track(memoryMonitor, 'gramXBX', gramXBX);
 if isnumeric(operatorA)
     blockVectorAX = mygather(operatorA*blockVectorX);
 else
     blockVectorAX = mygather(feval(operatorA,blockVectorX));
 end
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorAX', blockVectorAX);
 gramXAX = mygather(full(blockVectorX'*blockVectorAX));
 gramXAX = (gramXAX + gramXAX')*0.5;
+memoryMonitor = memory_track(memoryMonitor, 'gramXAX', gramXAX);
 %Raileigh-Ritz for blockVectorX, which is already operatorB-orthonormal.
 %Not eig(gramXAX,gramXBX): it would silently switch to QZ if X'*B*X were
 %not positive definite (see the chol call in the loop); the step is then
@@ -1616,10 +1792,12 @@ gramXAX = (gramXAX + gramXAX')*0.5;
 finalRayleighRitz = all(isfinite(gramXAX(:))) && all(isfinite(gramXBX(:)));
 if finalRayleighRitz
     [cholGramB, cholFlagGramB] = chol(gramXBX);
+    memoryMonitor = memory_track(memoryMonitor, 'cholGramB', cholGramB);
     finalRayleighRitz = cholFlagGramB == 0;
 end
 if finalRayleighRitz
-    [coordX,lambda]=rayleigh_ritz(gramXAX,cholGramB,blockSize);
+    [coordX,lambda,memoryMonitor]=rayleigh_ritz(gramXAX,cholGramB,blockSize,...
+        memoryMonitor);
 else
     warning('BLOPEX:lobpcg:GramNotPositiveDefinite',...
         ['The final Gram matrices are not finite or ',...
@@ -1627,15 +1805,24 @@ else
         'the final Rayleigh-Ritz step is skipped.']);
     coordX=eye(blockSize);
 end
+memoryMonitor = memory_track(memoryMonitor, 'coordX', coordX);
 clear cholGramB cholFlagGramB
+memoryMonitor = memory_release(memoryMonitor, 'cholGramB');
 if issparse(blockVectorX)
     coordX=sparse(coordX);
+    memoryMonitor = memory_track(memoryMonitor, 'coordX', coordX);
 end
 blockVectorX  =   blockVectorX*coordX;
 blockVectorAX  =  blockVectorAX*coordX;
 if ~isempty(operatorB)
     blockVectorBX  =  blockVectorBX*coordX;
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
 end
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorAX', blockVectorAX);
+%The final Rayleigh-Ritz matrices are not used anymore, gh-27362
+clear coordX gramXAX gramXBX
+memoryMonitor = memory_release(memoryMonitor, 'coordX', 'gramXAX', 'gramXBX');
 %Computing all residuals
 if isempty(operatorB)
     %     if blockSize > 1
@@ -1656,6 +1843,7 @@ else
     blockVectorR = blockVectorAX - ...
         bsxfun(@times,blockVectorBX,lambda');
 end
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorR', blockVectorR);
 if hasConstraints
     for projPass = 1:2
         projCoeffR = mygather(blockVectorQC'*blockVectorR);
@@ -1664,8 +1852,11 @@ if hasConstraints
         else
             blockVectorR = blockVectorR - blockVectorQC*projCoeffR;
         end
+        memoryMonitor = memory_track(memoryMonitor, 'projCoeffR', projCoeffR);
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorR', blockVectorR);
     end
     clear projCoeffR projPass
+    memoryMonitor = memory_release(memoryMonitor, 'projCoeffR');
 end
 residualNorms=mygather(full(sqrt(sum(conj(blockVectorR).*blockVectorR)')));
 %As SciPy warns then, the returned eigenpairs fail if any of their
@@ -1703,6 +1894,13 @@ if verbosityLevel == 2
     set(gca,'FontSize',14);
     drawnow;
 end
+%Only blockVectorX is returned, gh-27362
+clear blockVectorR blockVectorAX blockVectorBX blockVectorQC blockVectorY
+clear blockVectorAY blockVectorTQC gramYT coordBY
+memoryMonitor = memory_release(memoryMonitor, 'blockVectorR', 'blockVectorAX', ...
+    'blockVectorBX', 'blockVectorQC', 'blockVectorY', 'blockVectorAY', ...
+    'blockVectorTQC', 'gramYT', 'coordBY');
+memory_close(memoryMonitor);
 varargout(1)={failureFlag};
 varargout(2)={lambdaHistory(1:blockSize,1:iterationNumber+1)};
 varargout(3)={residualNormsHistory(1:blockSize,1:iterationNumber+1)};
@@ -1744,8 +1942,8 @@ flag = ~(rcond(bsxfun(@rdivide, cholFactor, d)) > ...
     eps(class(cholFactor))^(1/3));
 end
 
-function [V, BV, AV] = b_orthonormalize_reduce(gram, V, BV, AV, X, BX, ...
-    QC, Y, coordBY, AY, checkHermitian, mygather)
+function [V, BV, AV, monitor] = b_orthonormalize_reduce(gram, V, BV, AV, ...
+    X, BX, QC, Y, coordBY, AY, checkHermitian, mygather, monitor)
 %B_ORTHONORMALIZE_REDUCE B-orthonormalize the numerically independent part
 %of V, whose B-orthonormalization by Cholesky failed, given gram = V'*B*V,
 %gh-27325 (SciPy's _b_orthonormalize_reduce). With D the B-norms of the
@@ -1762,11 +1960,13 @@ function [V, BV, AV] = b_orthonormalize_reduce(gram, V, BV, AV, X, BX, ...
 %AV (if not empty, then with AY) are transformed alike. With
 %checkHermitian, V is dropped if V'*B*V is not Hermitian after T, which
 %amplifies the drift of a B*V updated by the recurrence. Returns V, BV and
-%AV with fewer columns, or empty if no column is left. No QR.
+%AV with fewer columns, or empty if no column is left. No QR. monitor
+%reports the blocks made here, see memory_track, gh-27362.
 hasB = ~isempty(BV);
 e = eps(class(gram));
 for attempt = 1:2
     gram = (gram + gram')*0.5;
+    monitor = memory_track(monitor, 'reduction gram', gram);
     d = real(diag(gram));
     %positive B-norms only: a negative diagonal entry, from an indefinite
     %operatorB or a drifted B*V, gives no direction
@@ -1774,6 +1974,7 @@ for attempt = 1:2
     d(~ok) = 1;
     d = sqrt(d);
     gram = gram ./ (d*d');
+    monitor = memory_track(monitor, 'reduction gram', gram);
     gram(~ok, :) = 0;
     gram(:, ~ok) = 0;
     if ~any(ok) || ~all(isfinite(gram(:)))
@@ -1782,11 +1983,13 @@ for attempt = 1:2
     [Q, w] = eig((gram + gram')*0.5);
     [w, order] = sort(real(diag(w)));
     Q = Q(:, order);
+    monitor = memory_track(monitor, 'reduction Q', Q);
     keep = w > e*w(end);
     if ~(w(end) > 0) || ~any(keep)
         break
     end
     T = bsxfun(@rdivide, bsxfun(@rdivide, Q(:, keep), sqrt(w(keep))'), d);
+    monitor = memory_track(monitor, 'reduction T', T);
     V = V*T;
     if hasB
         BV = BV*T;
@@ -1794,6 +1997,9 @@ for attempt = 1:2
     if ~isempty(AV)
         AV = AV*T;
     end
+    monitor = memory_track(monitor, 'reduction V', V);
+    monitor = memory_track(monitor, 'reduction B V', BV);
+    monitor = memory_track(monitor, 'reduction A V', AV);
     if ~isempty(QC)
         if hasB
             alpha = coordBY'*mygather(full(QC'*V));
@@ -1806,21 +2012,29 @@ for attempt = 1:2
         if ~isempty(AV)
             AV = AV - AY*alpha;
         end
+        monitor = memory_track(monitor, 'reduction alpha', alpha);
+        monitor = memory_track(monitor, 'reduction V', V);
+        monitor = memory_track(monitor, 'reduction B V', BV);
+        monitor = memory_track(monitor, 'reduction A V', AV);
     end
     if ~isempty(X)
         if hasB
             coef = mygather(full(BX'*V));
             V = V - X*coef;
             BV = BV - BX*coef;
+            monitor = memory_track(monitor, 'reduction coef', coef);
         else
             V = V - X*mygather(full(X'*V));
         end
+        monitor = memory_track(monitor, 'reduction V', V);
+        monitor = memory_track(monitor, 'reduction B V', BV);
     end
     if hasB
         gram = mygather(full(V'*BV));
     else
         gram = mygather(full(V'*V));
     end
+    monitor = memory_track(monitor, 'reduction gram', gram);
     if checkHermitian && is_skewed(gram)
         break
     end
@@ -1837,8 +2051,13 @@ for attempt = 1:2
             AV = AV(:, good);
         end
         gram = gram(good, good);
+        monitor = memory_track(monitor, 'reduction V', V);
+        monitor = memory_track(monitor, 'reduction B V', BV);
+        monitor = memory_track(monitor, 'reduction A V', AV);
+        monitor = memory_track(monitor, 'reduction gram', gram);
     end
     [U, cholFlag] = chol((gram + gram')*0.5);
+    monitor = memory_track(monitor, 'reduction U', U);
     if cholFlag == 0 && ~ill_conditioned_factor(U)
         V = V/U;
         if hasB
@@ -1847,6 +2066,10 @@ for attempt = 1:2
         if ~isempty(AV)
             AV = AV/U;
         end
+        %V, BV and AV are returned, and registered again by the caller
+        monitor = memory_release(monitor, 'reduction gram', 'reduction Q', ...
+            'reduction T', 'reduction V', 'reduction B V', 'reduction A V', ...
+            'reduction alpha', 'reduction coef', 'reduction U');
         return
     end
     %repeat the reduction, with gram for the new V
@@ -1854,21 +2077,106 @@ end
 V = V(:, []);
 BV = BV(:, []);
 AV = AV(:, []);
+monitor = memory_release(monitor, 'reduction gram', 'reduction Q', ...
+    'reduction T', 'reduction V', 'reduction B V', 'reduction A V', ...
+    'reduction alpha', 'reduction coef', 'reduction U');
 end
 
-function [coord,lambda] = rayleigh_ritz(gramA,cholB,count)
+function [coord,lambda,monitor] = rayleigh_ritz(gramA,cholB,count,monitor)
 %RAYLEIGH_RITZ The count smallest eigenpairs of gramA*coord =
 %gramB*coord*diag(lambda) from the Cholesky factor cholB of gramB =
 %cholB'*cholB, computed as LAPACK sygv does: lambda is ascending and
 %coord'*gramB*coord = I. Not eig(gramA,gramB): it would factor gramB again,
 %does not promise ascending eigenvalues, and if gramB is not positive
-%definite it silently switches to QZ, even with the 'chol' flag.
+%definite it silently switches to QZ, even with the 'chol' flag. monitor
+%reports the blocks made here, see memory_track, gh-27362.
 gramA = (cholB'\gramA)/cholB;
 gramA = (gramA+gramA')*0.5;
+monitor = memory_track(monitor, 'Rayleigh-Ritz matrix', gramA);
 [coord,gramA] = eig(gramA);
+monitor = memory_track(monitor, 'Rayleigh-Ritz eigenvectors', coord);
+monitor = memory_track(monitor, 'Rayleigh-Ritz matrix', gramA);
 [lambda,order] = sort(real(diag(gramA)));
 lambda = lambda(1:count);
 coord = cholB\coord(:,order(1:count));
+%coord is returned, and registered by the caller
+monitor = memory_release(monitor, 'Rayleigh-Ritz matrix', ...
+    'Rayleigh-Ritz eigenvectors');
+end
+
+function monitor = memory_track(monitor, name, value)
+%MEMORY_TRACK With verbosityLevel = 2, register value, an n-by-blockSize or
+%small block made by lobpcg, under name, and report it with the numbers and
+%memory of the blocks still referenced, gh-27362 (as SciPy's
+%_MemoryMonitor). A block registered under the same name is reported
+%released, as value replaces it. MATLAB and GNU Octave have no finalizers,
+%so lobpcg reports each release with memory_release where it clears an
+%array: the counts are per variable, so arrays shared by copy-on-write
+%count separately, and temporaries inside an expression are not reported.
+%Vectors and scalars, other than n-by-1 blocks, are not counted. Without
+%monitoring, monitor is empty, and this returns at once.
+if isempty(monitor) || isempty(value) || ~(isnumeric(value) || islogical(value))
+    return
+end
+[rows, cols] = size(value);
+if rows ~= monitor.n && (rows < 2 || cols < 2)
+    return
+end
+monitor = memory_release(monitor, name);
+info = whos('value');
+monitor.names{end + 1} = name;
+monitor.sizes(end + 1, :) = [rows, cols];
+monitor.bytes(end + 1, 1) = info.bytes;
+memory_report(monitor, '+', name, rows, cols);
+end
+
+function monitor = memory_release(monitor, varargin)
+%MEMORY_RELEASE Report the release of the blocks registered under the names
+%given, gh-27362; names that are not registered are ignored.
+if isempty(monitor)
+    return
+end
+for i = 1:numel(varargin)
+    index = find(strcmp(monitor.names, varargin{i}), 1);
+    if ~isempty(index)
+        rows = monitor.sizes(index, 1);
+        cols = monitor.sizes(index, 2);
+        monitor.names(index) = [];
+        monitor.sizes(index, :) = [];
+        monitor.bytes(index) = [];
+        memory_report(monitor, '-', varargin{i}, rows, cols);
+    end
+end
+end
+
+function memory_report(monitor, sign, name, rows, cols)
+%MEMORY_REPORT Print one line of the memory report, gh-27362.
+multivector = monitor.sizes(:, 1) == monitor.n;
+if rows == monitor.n
+    kind = 'multivector';
+else
+    kind = 'block';
+end
+fprintf(['lobpcg memory, %s: %s %s (%s %i x %i); active: %i multivectors ', ...
+    'with %i columns (%.4g MiB), %i blocks (%.4g KiB)\n'], monitor.stage, ...
+    sign, name, kind, rows, cols, nnz(multivector), ...
+    sum(monitor.sizes(multivector, 2)), sum(monitor.bytes(multivector))/2^20, ...
+    nnz(~multivector), sum(monitor.bytes(~multivector))/2^10);
+end
+
+function memory_close(monitor)
+%MEMORY_CLOSE Report the blocks still registered at the return of lobpcg,
+%which it returns, gh-27362.
+if isempty(monitor)
+    return
+end
+if isempty(monitor.names)
+    names = 'none';
+else
+    names = strjoin(monitor.names, ', ');
+end
+fprintf('lobpcg memory, %s: still referenced at return: %s\n', ...
+    monitor.stage, names);
 end
 
 function check_output_size(output, inputSize, operatorName)

@@ -42,8 +42,9 @@ operatorA = kron(speye(gridSize), oneDimensionalLaplacian) + ...
 n = size(operatorA, 1);
 fprintf('Using a %d-by-%d interior-grid Laplacian (%d unknowns).\n', ...
     gridSize, gridSize, n);
-% Equivalent PDE-grid construction from the docstring, when available:
-% operatorA = delsq(numgrid('S', gridSize + 1));
+% Equivalent construction with numgrid and delsq, as in the help text of
+% lobpcg.m (there on a 19-by-19 grid), in MATLAB, not GNU Octave:
+% operatorA = delsq(numgrid('S', gridSize + 2));
 % Or, with ../benchmarks/laplacian_nd.m on the MATLAB path:
 % operatorA = laplacian_nd([gridSize, gridSize]);
 

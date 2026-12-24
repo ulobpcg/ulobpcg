@@ -114,7 +114,8 @@ function test_lobpcg
         run_case('stops or skips the final step if the Gram matrices are not finite', @test_non_finite_gram_matrices), ...
         run_case('sets failureFlag from the final residual norms', @test_failure_flag_matches_final_residuals), ...
         run_case('converges with nearly dependent constraints', @test_ill_conditioned_constraints), ...
-        run_case('reports operator outputs of a wrong size', @test_operator_output_size)];
+        run_case('reports operator outputs of a wrong size', @test_operator_output_size), ...
+        run_case('reports the memory of its blocks with verbosityLevel 2', @test_memory_monitor)];
     
     passed = sum([results.passed]);
     fprintf('\nLOBPCG test suite: %d passed, %d failed.\n', ...
@@ -876,6 +877,50 @@ function test_perturbed_projector_constraints
         end
     end
     assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));
+end
+
+function test_memory_monitor
+    % As test_memory_monitor in SciPy, gh-27362: with verbosityLevel 2,
+    % every block that lobpcg.m reports made is reported released, apart
+    % from the returned eigenvectors, at most 6 n-by-blockSize blocks (9
+    % with operatorB) are referenced at once, and verbosityLevel 1 reports
+    % nothing. Verbosity level 2 also creates two figures, closed here.
+    n = 100;
+    operatorA = spdiags((1:n)', 0, n, n);
+    initialVectors = sin((1:n)' * (1:3) + 3);
+    existingFigures = findall(0, 'Type', 'figure');
+    previousFigureVisibility = get(0, 'DefaultFigureVisible');
+    set(0, 'DefaultFigureVisible', 'off');
+    figureCleanup = onCleanup(@() close_new_figures(existingFigures));
+    visibilityCleanup = onCleanup(@() ...
+        set(0, 'DefaultFigureVisible', previousFigureVisibility));
+    operatorSets = {{operatorA}, {operatorA, 2 * speye(n)}};
+    peaks = [6, 9];
+    vectors = []; values = []; %#ok<NASGU> evalc assigns them; nested function
+    for c = 1:2
+        operators = operatorSets{c};
+        output = evalc(['[vectors, values] = lobpcg(initialVectors, ', ...
+            'operators{:}, 1e-8, 8, 2);']);
+        lines = regexp(output, 'lobpcg memory[^\n]*', 'match');
+        assert(~isempty(lines) && ~isempty(regexp(lines{end}, ...
+            'still referenced at return: blockVectorX$', 'once')), ...
+            'Only the returned blockVectorX should be referenced at return.');
+        made = numel(regexp(output, 'lobpcg memory, [^:]*: \+ ', 'match'));
+        released = numel(regexp(output, 'lobpcg memory, [^:]*: - ', 'match'));
+        assert(made == released + 1, ...
+            'Reported %d blocks made and %d released.', made, released);
+        active = regexp(lines, 'active: (\d+) multivectors', 'tokens', 'once');
+        active = cellfun(@(t) str2double(t{1}), ...
+            active(~cellfun(@isempty, active)));
+        assert(max(active) <= peaks(c), ...
+            'Up to %d n-by-blockSize blocks were referenced at once.', ...
+            max(active));
+        output = evalc(['[vectors, values] = lobpcg(initialVectors, ', ...
+            'operators{:}, 1e-8, 8, 1);']);
+        assert(isempty(strfind(output, 'lobpcg memory')), ...
+            'verbosityLevel 1 reported memory.');
+    end
+    clear visibilityCleanup figureCleanup
 end
 
 function test_explicit_gram_path
