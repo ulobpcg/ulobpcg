@@ -884,7 +884,8 @@ function test_memory_monitor
     % every block that lobpcg.m reports made is reported released, apart
     % from the returned eigenvectors, at most 6 n-by-blockSize blocks (9
     % with operatorB) are referenced at once, and verbosityLevel 1 reports
-    % nothing. Verbosity level 2 also creates two figures, closed here.
+    % nothing. Verbosity level 2 also creates two figures, closed after
+    % each run, so that every run creates them hidden.
     n = 100;
     operatorA = spdiags((1:n)', 0, n, n);
     initialVectors = sin((1:n)' * (1:3) + 3);
@@ -901,6 +902,7 @@ function test_memory_monitor
         operators = operatorSets{c};
         output = evalc(['[vectors, values] = lobpcg(initialVectors, ', ...
             'operators{:}, 1e-8, 8, 2);']);
+        close_new_figures(existingFigures);
         lines = regexp(output, 'lobpcg memory[^\n]*', 'match');
         assert(~isempty(lines) && ~isempty(regexp(lines{end}, ...
             'still referenced at return: blockVectorX$', 'once')), ...
@@ -951,6 +953,12 @@ function test_histories_and_diagnostics
     assert(size(residualHistory, 1) == C.blockSize);
     assert(numel(createdFigures) == 2, ...
         'Expected verbosity diagnostics to create two figures.');
+    % A second run redraws the two figures without showing them.
+    solveWithDiagnostics(initialVectors, operatorA);
+    assert(numel(findall(0, 'Type', 'figure')) == numel(currentFigures), ...
+        'Expected a second run to reuse the two figures.');
+    assert(all(strcmp(get(createdFigures, 'Visible'), 'off')), ...
+        'Expected a second run to keep the hidden figures hidden.');
     clear visibilityCleanup figureCleanup
 end
 

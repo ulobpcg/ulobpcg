@@ -1,6 +1,6 @@
 # MATLAB & GNU Octave Benchmarks (`octaveMATLAB/benchmarks/`)
 
-Reproducible accuracy, speedup, constrained-solver, and cross-runtime benchmark drivers with runtime-tagged JSON baselines and diffs (`*_reference_matlab.json`, `*_reference_octave.json`).
+Reproducible accuracy, speedup, constrained-solver, cross-runtime, and peak-memory benchmark drivers with runtime-tagged JSON baselines and diffs (`*_reference_matlab.json`, `*_reference_octave.json`, and for the memory benchmark also `*_reference_scipy.json`).
 
 ## Reference Benchmark Suites ([`../blopex_lobpcg_m/benchmarks/`](../blopex_lobpcg_m/benchmarks/README.md))
 
@@ -8,3 +8,4 @@ Reproducible accuracy, speedup, constrained-solver, and cross-runtime benchmark 
 - **`benchmark_lobpcg_3d.m`**: Accuracy-gated 3-D Dirichlet Laplacian performance benchmark ($\tau = 10^{-8}$, 3 in-session repeats; illustrates truthful `failureFlag = 1` postprocessing on degenerate $50^3$ modes).
 - **`benchmark_lobpcg_constraints.m`**: 18-case non-invariant linear constraints benchmark across 2-D/3-D Laplacians, 2-D Q1 generalized FEM with non-diagonal consistent mass matrices, and generalized `MikotaPair`.
 - **`benchmark_lobpcg_solvers.m`** + **`scipy_lobpcg_runner.py`**: Head-to-head comparison of `lobpcg.m` (sparse & matrix-free), `scipy.sparse.linalg.lobpcg` (v1.18.1), `eigs`, and dense `eig` on `MikotaPair` (including FP32-factor/FP64-solve vs. genuine FP32 triangular solves), direct standard `Sakurai` ($n = 50, \kappa_2(S) = 1.11 \times 10^6$), and Cholesky-inverse `Sakurai` ($n = 500, 1000$).
+- **`benchmark_lobpcg_memory.py`** + **`benchmark_lobpcg_memory.m`**: Peak memory of `lobpcg.m` in MATLAB and GNU Octave, and of `scipy.sparse.linalg.lobpcg` (the installed SciPy, or another `lobpcg.py` with `--scipy-lobpcg`, whose results are only printed), each run in a fresh process measured from outside (Windows and Linux), in blocks of $n \times k$ doubles: the 1-D Laplacian at $n = 2 \cdot 10^6$, $k = 8$, with and without the mass matrix $B$, from initial vectors that make the residuals and $P$ lose rank (with $B$, with $B$ and constraints, and without $B$), and with $B$ at $n = 6000$, $k = 1000$.

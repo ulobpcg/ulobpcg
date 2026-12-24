@@ -1,0 +1,80 @@
+[
+  {
+    "program": "matlab",
+    "scenario": "normalB",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 11.6,
+    "setupAboveLiveBlocks": 0.62,
+    "runtime": "MATLAB_2026b",
+    "threads": "8",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:42:02"
+  },
+  {
+    "program": "matlab",
+    "scenario": "normal",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 8.46,
+    "setupAboveLiveBlocks": 0.63,
+    "runtime": "MATLAB_2026b",
+    "threads": "8",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:42:20"
+  },
+  {
+    "program": "matlab",
+    "scenario": "reductionB",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 10.59,
+    "setupAboveLiveBlocks": 0.0,
+    "runtime": "MATLAB_2026b",
+    "threads": "8",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:42:41"
+  },
+  {
+    "program": "matlab",
+    "scenario": "reductionYB",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 11.12,
+    "setupAboveLiveBlocks": 0.0,
+    "runtime": "MATLAB_2026b",
+    "threads": "8",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:43:04"
+  },
+  {
+    "program": "matlab",
+    "scenario": "reduction",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 7.73,
+    "setupAboveLiveBlocks": 0.0,
+    "runtime": "MATLAB_2026b",
+    "threads": "8",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:43:28"
+  },
+  {
+    "program": "matlab",
+    "scenario": "largeB",
+    "n": 6000,
+    "blockSize": 1000,
+    "maxIterations": 3,
+    "peakBlocks": 35.85,
+    "setupAboveLiveBlocks": 0.0,
+    "runtime": "MATLAB_2026b",
+    "threads": "8",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:44:04"
+  }
+]

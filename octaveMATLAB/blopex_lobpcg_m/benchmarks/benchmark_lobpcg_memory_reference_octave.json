@@ -1,0 +1,80 @@
+[
+  {
+    "program": "octave",
+    "scenario": "normalB",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 12.13,
+    "setupAboveLiveBlocks": 3.3,
+    "runtime": "Octave_10.2.0",
+    "threads": "16",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:44:23"
+  },
+  {
+    "program": "octave",
+    "scenario": "normal",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 9.12,
+    "setupAboveLiveBlocks": 3.3,
+    "runtime": "Octave_10.2.0",
+    "threads": "16",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:44:38"
+  },
+  {
+    "program": "octave",
+    "scenario": "reductionB",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 13.13,
+    "setupAboveLiveBlocks": 3.3,
+    "runtime": "Octave_10.2.0",
+    "threads": "16",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:44:57"
+  },
+  {
+    "program": "octave",
+    "scenario": "reductionYB",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 13.88,
+    "setupAboveLiveBlocks": 3.05,
+    "runtime": "Octave_10.2.0",
+    "threads": "16",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:45:25"
+  },
+  {
+    "program": "octave",
+    "scenario": "reduction",
+    "n": 2000000,
+    "blockSize": 8,
+    "maxIterations": 4,
+    "peakBlocks": 9.37,
+    "setupAboveLiveBlocks": 3.3,
+    "runtime": "Octave_10.2.0",
+    "threads": "16",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:45:40"
+  },
+  {
+    "program": "octave",
+    "scenario": "largeB",
+    "n": 6000,
+    "blockSize": 1000,
+    "maxIterations": 3,
+    "peakBlocks": 19.61,
+    "setupAboveLiveBlocks": 0.0,
+    "runtime": "Octave_10.2.0",
+    "threads": "16",
+    "measurement": "Windows private bytes and peak pagefile usage",
+    "timestamp": "2026-12-24T12:47:11"
+  }
+]

@@ -35,6 +35,8 @@ blopex_lobpcg_m/
 │   ├── benchmark_lobpcg_3d.m
 │   ├── benchmark_lobpcg_attainable_accuracy.m
 │   ├── benchmark_lobpcg_constraints.m
+│   ├── benchmark_lobpcg_memory.m
+│   ├── benchmark_lobpcg_memory.py  Peak memory driver (MATLAB, Octave, SciPy)
 │   ├── benchmark_lobpcg_solvers.m
 │   ├── laplacian_nd.m        N-D Laplacian, copied from lobpcg/blopex
 │   ├── scipy_lobpcg_runner.py
@@ -60,6 +62,7 @@ See [`benchmarks/README.md`](benchmarks/README.md) for full details, JSON artifa
 - [`benchmarks/benchmark_lobpcg_attainable_accuracy.m`](benchmarks/benchmark_lobpcg_attainable_accuracy.m): Attainable accuracy near `double` and `single` precision limits (`tolerance = 0`).
 - [`benchmarks/benchmark_lobpcg_constraints.m`](benchmarks/benchmark_lobpcg_constraints.m): Non-invariant linear constraints benchmark across 2-D/3-D Laplacians, 2-D generalized FEM with non-diagonal consistent mass matrices, and generalized `MikotaPair` with `single`-precision preconditioning.
 - [`benchmarks/benchmark_lobpcg_solvers.m`](benchmarks/benchmark_lobpcg_solvers.m): Accuracy-gated head-to-head comparison of `lobpcg` (sparse and matrix-free) against SciPy's `lobpcg` (run by [`benchmarks/scipy_lobpcg_runner.py`](benchmarks/scipy_lobpcg_runner.py) in a Python subprocess), `eigs`, and dense `eig` on `MikotaPair`, direct `Sakurai`, and inverse `Sakurai`.
+- [`benchmarks/benchmark_lobpcg_memory.py`](benchmarks/benchmark_lobpcg_memory.py) with [`benchmarks/benchmark_lobpcg_memory.m`](benchmarks/benchmark_lobpcg_memory.m): Peak memory of `lobpcg` in MATLAB and GNU Octave, and optionally of SciPy's `lobpcg`, each run in a fresh process and measured from outside, in normal runs, in runs whose residuals and directions are reduced, and at a large block size, with why MATLAB and GNU Octave peak differently.
 
 ### Manuscripts
 
@@ -135,7 +138,7 @@ The comparison is with SciPy main at commit [`76d9fe3`](https://github.com/scipy
 | Guard against the drift of $A P$ | Drops $P$ for the step when $P^* (A P)$ or $P^* (B P)$ is not Hermitian beyond $\sqrt{\varepsilon}$ (December 2026) | None | SciPy drops $P$ after stagnation anyway, as `eigh` reads the lower triangle, so the guard has nothing to do there yet (see below the table) | Add it to SciPy with the switch of the Gram matrix blocks |
 | Residuals not full rank | Recomputes $A X$ and $B X$, then the residuals and their norms, drops $P$ in that step, and retries (until December 23, 2026, a successful factorization of $P^* B P$ kept $P$ in that step, see below the table); if the residuals are still numerically dependent, the iterations have run out of space and go on with the independent directions of the residuals; they stop only if none is left (December 2026, see "Running out of space" below the table) | Stops (`Failed at iteration`) | The retry and going on in the space that is left are in [scipy#27345](https://github.com/scipy/scipy/pull/27345), not yet merged, with the same tests as in `lobpcg.m` | Get scipy#27345 merged, for [scipy#27325](https://github.com/scipy/scipy/issues/27325) |
 | Directions $P$ not full rank | Keeps the independent directions of $P$, as for the residuals; drops $P$ for the step only if none is left or $P^* B P$ is not Hermitian, with the warning `DirectionNotFullRank` only if `verbosityLevel` > 0 (December 2026) | Drops $P$ for the step | As in the previous row | As in the previous row |
-| Blocks no longer used, and a memory report | Released once used: $R$, $A R$ and $B R$ between iterations, the Gram sub-blocks before the eigensolve of the Rayleigh-Ritz step, and the blocks of the loop before the postprocessing; with `verbosityLevel` 2, every block made or released is reported, the releases explicitly, as MATLAB and GNU Octave have no finalizers (December 2026) | Keeps many unused blocks referenced ([scipy#27362](https://github.com/scipy/scipy/issues/27362)): 20 blocks of $n \times k$ at the peak with $B$ and 15 without, on the 1-D Laplacian ($n = 20000$, $k = 8$) | In [scipy#27345](https://github.com/scipy/scipy/pull/27345), not yet merged: released once used, with in-place additions in the update (11.6 and 8.6 blocks at the peak), and with `verbosityLevel` > 1 every block made or released reported, the releases detected by `weakref.finalize` | Get scipy#27345 merged |
+| Blocks no longer used, and a memory report | Only the active columns of $R$, $A R$, $B R$, $P$, $A P$ and $B P$ are kept, as in SciPy, with the types of the former full-width blocks, and the reductions get these blocks handed over, in MATLAB's in-place call form; released once used: $R$, $A R$ and $B R$ each right after the new $P$, $A P$ or $B P$, the Gram sub-blocks before the eigensolve of the Rayleigh-Ritz step, the Gram matrix of $B$ once its condition number is computed, the Rayleigh-Ritz matrix transformed over itself before `eig`, and the blocks of the loop before the postprocessing; with `verbosityLevel` 2, every block made or released is reported, the releases explicitly, as MATLAB and GNU Octave have no finalizers (December 2026). Peaks of [`benchmarks/benchmark_lobpcg_memory.py`](benchmarks/benchmark_lobpcg_memory.py), in blocks of $n \times k$, with $B$: 11.6 in MATLAB and 12.1 in Octave in normal runs, 10.6 and 13.1 when the residuals and $P$ are reduced, and 35.9 and 19.6 at $n = 6000$, $k = 1000$; why MATLAB and Octave differ is in [`benchmarks/README.md`](benchmarks/README.md) | Keeps many unused blocks referenced ([scipy#27362](https://github.com/scipy/scipy/issues/27362)): 20 blocks of $n \times k$ at the peak with $B$ and 15 without, on the 1-D Laplacian ($n = 20000$, $k = 8$) | In [scipy#27345](https://github.com/scipy/scipy/pull/27345), not yet merged: released once used, with in-place additions in the update; `eigh` overwrites the Gram matrices, assembled in Fortran order, and the Gram blocks of $X$ and $R$ are released before it and recomputed if it fails; the reductions take over their blocks, the residuals are orthogonalized against $X$ in the memory of $X$ times their coefficients, and $P$ times its coefficients is added in place by BLAS `gemm` (in the memory benchmark, 10.6 and 7.5 blocks at the peak, from 19.6 and 14.6 in SciPy 1.18.1, and 16.5 from 26.3 at $n = 6000$, $k = 1000$); with `verbosityLevel` > 1 every block made or released reported, the releases detected by `weakref.finalize` | Get scipy#27345 merged |
 | Switch to explicit Gram matrices | Largest residual norm at most $\varepsilon^{0.6} \max(1, \max_i \lvert\lambda_i\rvert)$, i.e., $4.1 \cdot 10^{-10}$ in `double` for $\lvert\lambda_i\rvert \le 1$; $\max(1, \max_i \lvert\lambda_i\rvert)$ if $A R$ is `single` | Largest residual norm at most $\sqrt{\varepsilon} = 1.5 \cdot 10^{-8}$ in `double`; 1 if $A R$ is `single` | Neither threshold changes the final accuracy in `double` in either code, tested at tolerance 0 with each code using both thresholds, explicit Gram matrices from the start, and never; only "never" is worse, 3 to 6 times. SciPy's absolute threshold depends on the scaling of $A$. | Agree on one threshold, relative to $\max_i \lvert\lambda_i\rvert$ (low priority) |
 | Linear constraints $Y$ | The unified formulation above: residual norms projected onto $C^\perp$, the Schur-complement projected preconditioner, two-pass projections of $X$, $R$ and $P$ in every step, and $Y$ and $Q_C$ orthonormalized by Cholesky QR twice | One projection of $X$ (at the start and before the postprocessing), of $T R$ (in every step) and of the residuals (since scipy#27283, [scipy#27265](https://github.com/scipy/scipy/issues/27265)), by solves with $Y^* B Y$ | SciPy now converges when $\mathrm{span}(Y)$ is not invariant, but still fails for ill-conditioned $Y$: with $\kappa(Y) = 3.5 \cdot 10^7$ in the December 2026 study, its eigenvalues were wrong in all runs, while `lobpcg.m` converged in all 5 | Port the unified formulation to SciPy |
 | Small problems: $n - s < 5k$ for $s$ constraints and block size $k$ | An error | A dense eigensolver, with a warning; `NotImplementedError` with constraints | Not yet ported to `lobpcg.m` | Add the dense fallback to `lobpcg.m` |
@@ -194,7 +197,7 @@ SciPy bugs without a `lobpcg.m` counterpart, fixed by scipy#27283: `lobpcg` over
 - `lobpcg.m` computes the smallest eigenvalues (negate $A$ for the largest); SciPy has `largest`, `True` by default.
 - MATLAB-specific inputs: function names, also as string scalars; empty placeholders; sparse and `codistributed` arrays; integer inputs converted to `double` with a warning; invalid scalar inputs rejected.
 - `lobpcg.m` symmetrizes every Gram matrix, since MATLAB's `eig` needs it exactly Hermitian; SciPy's `eigh` reads one triangle.
-- Verbosity output and plots.
+- Verbosity output and plots: with `verbosityLevel` 2, `lobpcg.m` plots the residual norms and the estimated eigenvalue errors per iteration in figures 491 and 492. If these figures already exist, it redraws them without showing them or bringing them to the front, so figures created hidden, e.g., after `set(0,'DefaultFigureVisible','off')`, stay hidden (December 2026).
 
 ## Quick Start
 
@@ -232,6 +235,15 @@ From the root of the repository, in PowerShell:
   --quiet `
   --path 'octaveMATLAB/blopex_lobpcg_m/benchmarks' `
   --eval 'benchmark_lobpcg_solvers'
+```
+
+### Run Memory Benchmark
+
+MATLAB, GNU Octave and SciPy, each run in a fresh process started by the Python driver (needs `psutil`):
+```powershell
+$env:BLOPEX_MATLAB = 'C:\Program Files\MATLAB\R2026b\bin\matlab.exe'
+$env:BLOPEX_OCTAVE = 'C:\Program Files\GNU Octave\Octave-10.2.0\mingw64\bin\octave-cli.exe'
+python octaveMATLAB\blopex_lobpcg_m\benchmarks\benchmark_lobpcg_memory.py --programs matlab,octave,scipy
 ```
 
 ## Reference
