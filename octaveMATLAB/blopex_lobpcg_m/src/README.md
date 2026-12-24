@@ -1,5 +1,7 @@
-# Src — BLOPEX `lobpcg.m` (Revisions 4.13–4.19, MATLAB & GNU Octave) (`octaveMATLAB/blopex_lobpcg_m/src/`)
+# Src — BLOPEX `lobpcg.m` (MATLAB & GNU Octave) (`octaveMATLAB/blopex_lobpcg_m/src/`)
 
-Source code pointers, audited excerpts, patch prototypes, or reference adapters for **BLOPEX `lobpcg.m` (Revisions 4.13–4.19, MATLAB & GNU Octave)**.
+- [`lobpcg.m`](lobpcg.m): the solver, Rev. 4.19 with later changes; `help lobpcg` documents its use and its revisions.
+- [`lobpcg_examples.m`](lobpcg_examples.m): runnable walkthrough of the examples documented in `lobpcg.m`.
+- [`lobpcg_Rev_4_13.m`](lobpcg_Rev_4_13.m): archived Rev. 4.13 (2011), for comparison.
 
-See [`../README.md`](../README.md) for the full architectural audit, comparative assessment, and adoption recommendations.
+The tests are in [`../tests/`](../tests/README.md) and the benchmarks in [`../benchmarks/`](../benchmarks/README.md); see [`../README.md`](../README.md) for the overview.

@@ -6,6 +6,9 @@
 **/pdfs/local_pdfs/
 local_pdfs/
 
+# Local-only manuscripts, kept out of GitHub until publication
+docs/paper_constraints/
+
 # OS & editor artifacts
 .DS_Store
 Thumbs.db

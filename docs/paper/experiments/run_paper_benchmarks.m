@@ -14,41 +14,41 @@ function summary = run_paper_benchmarks(outputJsonPath, mode, lobpcgDir)
 %                                  Experiment 3 (1 warmup + 5 repeats + FP32 check)
 %
 %   Optional LOBPCGDIR:
-%     Path to the BLOPEX MATLAB lobpcg directory containing lobpcg.m and
-%     benchmarks/. Defaults to getenv('BLOPEX_LOBPCG_DIR') if set, or the
-%     nearest ancestor directory containing lobpcg.m.
+%     Folder containing lobpcg.m. Defaults to getenv('BLOPEX_LOBPCG_DIR') if
+%     set, otherwise to octaveMATLAB/blopex_lobpcg_m/src of this repository.
+%     A blopex_tools/matlab/lobpcg folder of lobpcg/blopex from before
+%     2026-12-23, with benchmarks/ inside it, also works.
 %
-%   Windows PowerShell:
+%   Windows PowerShell, from the root of the repository:
 %       & 'C:\Program Files\MATLAB\R2026b\bin\matlab.exe' `
-%         -sd 'C:\Users\uurun\Documents\GitHub\blopex\blopex_tools\matlab\lobpcg\ulobpcg\docs\paper\experiments' `
+%         -sd 'docs\paper\experiments' `
 %         -batch 'run_paper_benchmarks'
 
 expDir = fileparts(mfilename('fullpath'));
 if nargin < 3 || isempty(lobpcgDir)
-    envDir = getenv('BLOPEX_LOBPCG_DIR');
-    if ~isempty(envDir) && exist(fullfile(envDir, 'lobpcg.m'), 'file') == 2
-        lobpcgDir = envDir;
-    else
-        probe = fileparts(expDir);
-        lobpcgDir = '';
-        for depth = 1:8
-            if exist(fullfile(probe, 'lobpcg.m'), 'file') == 2
-                lobpcgDir = probe;
-                break
-            end
-            parent = fileparts(probe);
-            if strcmp(parent, probe)
-                break
-            end
-            probe = parent;
-        end
-    end
+    lobpcgDir = getenv('BLOPEX_LOBPCG_DIR');
 end
-assert(~isempty(lobpcgDir) && exist(fullfile(lobpcgDir, 'lobpcg.m'), 'file') == 2, ...
-    ['Could not locate lobpcg.m. Pass lobpcgDir as the 3rd argument or ', ...
-     'set environment variable BLOPEX_LOBPCG_DIR.']);
-benchDir = fullfile(lobpcgDir, 'benchmarks');
-lapDir = fullfile(fileparts(lobpcgDir), 'laplacian');
+if isempty(lobpcgDir)
+    % docs/paper/experiments -> octaveMATLAB/blopex_lobpcg_m/src
+    lobpcgDir = fullfile(fileparts(fileparts(fileparts(expDir))), ...
+        'octaveMATLAB', 'blopex_lobpcg_m', 'src');
+end
+assert(exist(fullfile(lobpcgDir, 'lobpcg.m'), 'file') == 2, ...
+    ['Could not locate lobpcg.m in %s. Pass lobpcgDir as the 3rd ', ...
+     'argument or set environment variable BLOPEX_LOBPCG_DIR.'], lobpcgDir);
+if exist(fullfile(lobpcgDir, 'benchmarks'), 'dir') == 7
+    % blopex_tools/matlab/lobpcg of lobpcg/blopex before 2026-12-23:
+    % benchmarks/ inside it and laplacian/ beside it
+    benchDir = fullfile(lobpcgDir, 'benchmarks');
+    lapDir = fullfile(fileparts(lobpcgDir), 'laplacian');
+    codeFolder = 'blopex_tools/matlab/lobpcg';
+else
+    % octaveMATLAB/blopex_lobpcg_m/src of uLOBPCG: benchmarks/ beside src/,
+    % with laplacian_nd.m in it
+    benchDir = fullfile(fileparts(lobpcgDir), 'benchmarks');
+    lapDir = benchDir;
+    codeFolder = 'octaveMATLAB/blopex_lobpcg_m';
+end
 repoRoot = fileparts(fileparts(fileparts(lobpcgDir)));
 
 if nargin < 1 || isempty(outputJsonPath)
@@ -64,7 +64,7 @@ addpath(lapDir, '-begin');
 rehash;
 
 fprintf('=== PROVENANCE & ENVIRONMENT ===\n');
-prov = collect_provenance(repoRoot, lobpcgDir, benchDir);
+prov = collect_provenance(repoRoot, lobpcgDir, benchDir, codeFolder);
 fprintf('MATLAB: %s | maxNumCompThreads=%d\n', prov.matlabVersion, prov.matlabMaxThreads);
 fprintf('BLAS:   %s\n', prov.matlabBlas);
 fprintf('Python: %s | NumPy %s | SciPy %s\n', prov.pythonVersion, prov.numpyVersion, prov.scipyVersion);
@@ -112,10 +112,10 @@ fprintf('\nSaved reproducible paper benchmark results to:\n  %s\n', outputJsonPa
 end
 
 % =========================================================================
-function prov = collect_provenance(repoRoot, lobpcgDir, benchDir)
+function prov = collect_provenance(repoRoot, lobpcgDir, benchDir, codeFolder)
 [~, gitHead] = system(sprintf('git -C "%s" rev-parse HEAD', repoRoot));
 [~, gitShort] = system(sprintf('git -C "%s" rev-parse --short HEAD', repoRoot));
-[~, gitStat] = system(sprintf('git -C "%s" status --short blopex_tools/matlab/lobpcg', repoRoot));
+[~, gitStat] = system(sprintf('git -C "%s" status --short %s', repoRoot, codeFolder));
 
 pyCmd = ['python -c "import sys, json, numpy as np, scipy; ' ...
     'from scipy.linalg import cholesky_banded, cho_solve_banded, get_lapack_funcs; ' ...
@@ -195,10 +195,10 @@ targetLine = 'residualNorms = mygather(full(sqrt(sum(conj(blockVectorR).*blockVe
 hookCode = [targetLine, sprintf('\n'), ...
     '    global LOBPCG_TRACE_A LOBPCG_TRACE_REC LOBPCG_TRACE_TRUE;', sprintf('\n'), ...
     '    if ~isempty(LOBPCG_TRACE_A)', sprintf('\n'), ...
-    '        LOBPCG_TRACE_REC(end + 1) = max(double(residualNorms));', sprintf('\n'), ...
+    '        LOBPCG_TRACE_REC(iterationNumber) = max(double(residualNorms));', sprintf('\n'), ...
     '        _tx = double(mygather(blockVectorX)); _tl = double(mygather(lambda(:)));', sprintf('\n'), ...
     '        _tr = LOBPCG_TRACE_A * _tx - bsxfun(@times, _tx, _tl'');', sprintf('\n'), ...
-    '        LOBPCG_TRACE_TRUE(end + 1) = max(sqrt(sum(abs(_tr).^2, 1)));', sprintf('\n'), ...
+    '        LOBPCG_TRACE_TRUE(iterationNumber) = max(sqrt(sum(abs(_tr).^2, 1)));', sprintf('\n'), ...
     '        clear _tx _tl _tr;', sprintf('\n'), ...
     '    end'];
 % Note: MATLAB identifiers cannot start with underscore; use tmpTraceX etc.

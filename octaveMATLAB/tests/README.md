@@ -2,9 +2,9 @@
 
 Deterministic unit, numerical-stability, and input-format consistency test suites verified on **MATLAB R2026b** and **GNU Octave 10.2.0**.
 
-## Reference Test Suites (from `lobpcg/blopex`)
+## Reference Test Suites ([`../blopex_lobpcg_m/tests/`](../blopex_lobpcg_m/tests/README.md))
 
-- **`test_lobpcg.m`** (74 tests passing in both MATLAB R2026b and GNU Octave 10.2.0): Covers standard/generalized pencils, real/complex `double` and `single`, invariant and non-invariant constraints (including ill-conditioned $Y$ and forced-iteration stability), residual histories, convergence flags, steepest-descent restarts, and invalid-input error paths.
+- **`test_lobpcg.m`** (78 tests passing in both MATLAB R2026b and GNU Octave 10.2.0): Covers standard/generalized pencils, real/complex `double` and `single`, invariant and non-invariant constraints (including ill-conditioned $Y$ and forced-iteration stability), running out of space (1-D Laplacian, perturbed projectors), residual histories, convergence flags, steepest-descent restarts, and invalid-input error paths.
 - **`test_lobpcg_input_formats.m`** (36 passed in MATLAB R2026b; 30 passed, 6 MATLAB-only `codistributed`/format cases skipped in GNU Octave 10.2.0): Verifies numerical consistency across full, sparse, function-handle, char-name, mixed-precision, constrained, and `codistributed` inputs.
 
 ## Planned `uLOBPCG` Test Additions

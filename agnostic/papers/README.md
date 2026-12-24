@@ -5,7 +5,7 @@ Master bibliography and cross-language LaTeX manuscripts for `uLOBPCG`.
 ## Companion Author Manuscripts
 
 1. **A. V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)) (2026)**, *Toward Efficient and Stable LOBPCG* (SIAM SISC style) — housed at the top-level [`../../docs/paper/`](../../docs/paper/README.md) ([PDF](../../docs/paper/main.pdf)) because it surveys the entire cross-language `ulobpcg/` ecosystem (seven post-2007 production stabilization mechanisms, novelty/priority verification, finite-precision proofs, 6-paper review, 16-codebase audit, reproducible benchmarks, and SHA-256 provenance).
-2. **A. V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)) (2026)**, *Non-Invariant Linear Constraints in LOBPCG* (SIAM SISC style, 15 pages) — KKT breakdown characterization, unified primal–dual formulation, exact analytical theorem, and 18-case benchmarks (currently maintained in `lobpcg/blopex`).
+2. **A. V. Knyazev ([`@lobpcg`](https://github.com/lobpcg)) (2026)**, *Non-Invariant Linear Constraints in LOBPCG* (SIAM SISC style, 15 pages) — KKT breakdown characterization, unified primal–dual formulation, exact analytical theorem, and 18-case benchmarks (kept locally in `docs/paper_constraints/`, git-ignored, until publication).
 
 ## Language-Unspecified & Code-Unavailable Papers Cataloged Here
 

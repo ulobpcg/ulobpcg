@@ -1,5 +1,6 @@
-# Papers — BLOPEX `lobpcg.m` (Revisions 4.13–4.19, MATLAB & GNU Octave) (`octaveMATLAB/blopex_lobpcg_m/papers/`)
+# Papers — BLOPEX `lobpcg.m` (MATLAB & GNU Octave) (`octaveMATLAB/blopex_lobpcg_m/papers/`)
 
-TeX notes, BibTeX entries, and errata specific to this implementation for **BLOPEX `lobpcg.m` (Revisions 4.13–4.19, MATLAB & GNU Octave)**.
+- A. V. Knyazev (2026), *Toward Efficient and Stable LOBPCG*: [`../../../docs/paper/`](../../../docs/paper/README.md).
+- A. V. Knyazev (2026), *Non-Invariant Linear Constraints in LOBPCG*, the companion manuscript on the constraints of `lobpcg.m`: kept locally in `docs/paper_constraints/` of a clone (git-ignored) until publication.
 
-See [`../README.md`](../README.md) for the full architectural audit, comparative assessment, and adoption recommendations.
+See [`../README.md`](../README.md) for the overview.

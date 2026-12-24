@@ -1,0 +1,21 @@
+# Canonical LF line endings across platforms (MATLAB, Octave, Python, TeX, JSON, Markdown)
+* text=auto eol=lf
+
+*.m text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.tex text eol=lf
+*.bib text eol=lf
+*.sh text eol=lf
+Makefile text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Binary assets
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.mat binary
+*.zip binary

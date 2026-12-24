@@ -13,7 +13,7 @@ Every language directory (`octaveMATLAB/`, `python/`, `c/`, `cpp/`, `cuda/`, `fo
 - `papers/` — Author TeX sources, BibTeX entries, and errata specific to that language or implementation.
 - `pdfs/` — Open-access author manuscripts/preprints only (see Copyright Policy below); each `pdfs/` folder includes a `.gitignore` excluding `local_pdfs/`.
 
-Every `<lang>/<impl>/README.md` uses a uniform structure: **Provenance & Metadata**, **Directory Structure**, **Architecture & Algorithmic Profile** (8 standardized dimensions), **Verified Findings & Notable Limitations**, **Comparative Assessment**, **Adoption Recommendations for `uLOBPCG`**, and **References & PDFs**.
+Every `<lang>/<impl>/README.md` uses a uniform structure: **Provenance & Metadata**, **Directory Structure**, **Architecture & Algorithmic Profile** (8 standardized dimensions), **Verified Findings & Notable Limitations**, **Comparative Assessment**, **Adoption Recommendations for `uLOBPCG`**, and **References & PDFs**. Implementations developed in this repository, currently [`octaveMATLAB/blopex_lobpcg_m/`](octaveMATLAB/blopex_lobpcg_m/README.md), describe their code in `README.md` and keep their audits in `docs/`.
 
 Language-unspecified theory, pseudocode, benchmark definitions, and papers without publicly released source code belong under [`agnostic/`](agnostic/README.md).
 

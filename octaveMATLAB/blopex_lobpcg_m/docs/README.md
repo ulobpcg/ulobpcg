@@ -1,5 +1,5 @@
-# Docs — BLOPEX `lobpcg.m` (Revisions 4.13–4.19, MATLAB & GNU Octave) (`octaveMATLAB/blopex_lobpcg_m/docs/`)
+# Docs — BLOPEX `lobpcg.m` (MATLAB & GNU Octave) (`octaveMATLAB/blopex_lobpcg_m/docs/`)
 
-Direct line-by-line source-code audit notes, bug analyses, and API references for **BLOPEX `lobpcg.m` (Revisions 4.13–4.19, MATLAB & GNU Octave)**.
+- [`audit_rev_4_19_f1c6afd.md`](audit_rev_4_19_f1c6afd.md): line-by-line audit of `lobpcg.m` Rev. 4.19 at `lobpcg/blopex` commit `f1c6afd` (2026-12-16), with pinned line links and recommendations; it was the README of `blopex_lobpcg_m/` until the development moved here on 2026-12-23.
 
-See [`../README.md`](../README.md) for the full architectural audit, comparative assessment, and adoption recommendations.
+The design notes and the synchronization with SciPy are in [`../README.md`](../README.md).
