@@ -1442,14 +1442,6 @@ for iterationNumber=1:maxIterations+1
     for cond_try=1:2           %cond_try == 2 when restart
         
         if ~restart
-            gramXAP=mygather(full(blockVectorAX'*blockVectorP));
-            gramRAP=mygather(full(blockVectorAR'*...
-                blockVectorP));
-            gramPAP=mygather(full(blockVectorAP'*...
-                blockVectorP));
-            memoryMonitor = memory_track(memoryMonitor, 'gramXAP', gramXAP);
-            memoryMonitor = memory_track(memoryMonitor, 'gramRAP', gramRAP);
-            memoryMonitor = memory_track(memoryMonitor, 'gramPAP', gramPAP);
             %A*P is updated by the recurrence, never recomputed, so P'*(A*P)
             %is Hermitian only while A*P stays consistent with operatorA
             %times P. Past stagnation, P is rounding noise, the two terms of
@@ -1459,15 +1451,26 @@ for iterationNumber=1:maxIterations+1
             %100 runs returned a wrong eigenvalue, in MATLAB and Octave, in
             %double and single, with and without operatorB. P is dropped, as
             %for an ill-conditioned gramB, once P'*(A*P) is not Hermitian
-            %beyond sqrt(eps)
+            %beyond sqrt(eps). P'*(A*P) is tested before the other Gram
+            %blocks of P are made, and released with the restart, gh-27362
+            gramPAP=mygather(full(blockVectorAP'*...
+                blockVectorP));
+            memoryMonitor = memory_track(memoryMonitor, 'gramPAP', gramPAP);
             if is_skewed(gramPAP)
                 if verbosityLevel
                     fprintf(['Restart on step %i as A*P drifted from ',...
                         'operatorA times P \n'],iterationNumber);
                 end
+                clear gramPAP
+                memoryMonitor = memory_release(memoryMonitor, 'gramPAP');
                 restart=1;
                 continue
             end
+            gramXAP=mygather(full(blockVectorAX'*blockVectorP));
+            gramRAP=mygather(full(blockVectorAR'*...
+                blockVectorP));
+            memoryMonitor = memory_track(memoryMonitor, 'gramXAP', gramXAP);
+            memoryMonitor = memory_track(memoryMonitor, 'gramRAP', gramRAP);
             gramPAP=(gramPAP'+gramPAP)*0.5;
             memoryMonitor = memory_track(memoryMonitor, 'gramPAP', gramPAP);
             
@@ -1528,6 +1531,13 @@ for iterationNumber=1:maxIterations+1
             
         else
             
+            %P is not used: P, A*P and B*P are released, with the Gram
+            %matrices of a failed step with P, before the step without P,
+            %as in SciPy, also when the step started without P, gh-27362
+            blockVectorP = []; blockVectorAP = []; blockVectorBP = [];
+            clear gramA gramB cholGramB
+            memoryMonitor = memory_release(memoryMonitor, 'blockVectorP', ...
+                'blockVectorAP', 'blockVectorBP', 'gramA', 'gramB', 'cholGramB');
             if explicitGramFlag
                 gramA = [ gramXAX   gramXAR
                     gramXAR'    gramRAR  ];
