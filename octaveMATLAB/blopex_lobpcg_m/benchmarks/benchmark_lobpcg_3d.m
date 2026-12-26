@@ -34,6 +34,13 @@ function benchmark = benchmark_lobpcg_3d(gridShape, blockSize, tolerance, ...
 %   orthogonalityError is norm(X'*X-I,'fro'). failureFlag is zero when all
 %   requested eigenpairs converged.
 %
+%   SCIPY COMPARISON
+%   When Python with SciPy is available (BLOPEX_PYTHON if set, else python
+%   on PATH), each grid/block-size case also runs scipy.sparse.linalg.lobpcg
+%   through scipy_lobpcg_runner.py on the same operator A, initial vectors,
+%   and MIC(0) factor L. Set BLOPEX_SCIPY_LOBPCG to a lobpcg.py path to
+%   benchmark an alternate/PR implementation.
+%
 %   REFERENCE AND DIFF FILES
 %   A default run uses benchmark_lobpcg_3d_reference_matlab.json in MATLAB
 %   or benchmark_lobpcg_3d_reference_octave.json in GNU Octave beside this
@@ -104,6 +111,7 @@ assert(strcmpi(resolvedLobpcgPath, expectedLobpcgPath), ...
 
 rngState = rng;
 rngCleanup = onCleanup(@() rng(rngState));
+useScipy = scipy_lobpcg_available();
 
 boundaries = repmat({'DD'}, 1, 3);
 referenceClusterMargin = 16;
@@ -137,7 +145,8 @@ if runDefaultGridSet
             seed = 1729 + gridIndex * numel(defaultBlockSizes) + blockIndex;
             caseIndex = caseIndex + 1;
             fullCase = run_grid_block_case(gridCache, currentBlockSize, ...
-                tolerance, maxIterations, unpreconditionedMaxIterations, seed);
+                tolerance, maxIterations, unpreconditionedMaxIterations, ...
+                seed, useScipy);
             benchmarkCases{caseIndex} = summarize_benchmark_case(fullCase);
             clear fullCase
         end
@@ -157,7 +166,7 @@ seed = 1729 + 1 * 2 + 1;
 gridCache = build_grid_cache(gridShape, boundaries, ...
     blockSize, referenceClusterMargin);
 benchmark = run_grid_block_case(gridCache, blockSize, ...
-    tolerance, maxIterations, unpreconditionedMaxIterations, seed);
+    tolerance, maxIterations, unpreconditionedMaxIterations, seed, useScipy);
 
 if ~isempty(referenceJsonPath)
     update_reference_and_diff(summarize_benchmark_case(benchmark), ...
@@ -193,12 +202,16 @@ gridCache = struct(...
     'expandedEigenvectors', expandedEigenvectors, ...
     'matrixBuildSeconds', referenceAndBuildSeconds, ...
     'referenceEigenvectorSeconds', referenceAndBuildSeconds, ...
+    'preconditionerL', preconditionerL, ...
     'preconditionerFunction', preconditionerFunction, ...
     'preconditionerSeconds', preconditionerSeconds);
 end
 
 function benchmark = run_grid_block_case(gridCache, blockSize, ...
-        tolerance, maxIterations, unpreconditionedMaxIterations, seed)
+        tolerance, maxIterations, unpreconditionedMaxIterations, seed, useScipy)
+if nargin < 7
+    useScipy = false;
+end
 exactEigenvalues = gridCache.expandedEigenvalues(1:blockSize);
 cutoffTolerance = 100 * eps('double') * max(1, abs(exactEigenvalues(end)));
 referenceSubspaceCount = find(...
@@ -230,6 +243,17 @@ unpreconditioned.accuracyPassed = (unpreconditioned.failureFlag == 0) && ...
 preconditioned.accuracyPassed = (preconditioned.failureFlag == 0) && ...
     (preconditioned.maxEigenvalueError <= accuracyGateTolerance);
 speedupValid = unpreconditioned.accuracyPassed && preconditioned.accuracyPassed;
+
+scipyUnpreconditioned = [];
+scipyPreconditioned = [];
+if useScipy
+    scipyUnpreconditioned = run_scipy_3d_case(gridCache.operatorA, [], ...
+        initialVectors, exactEigenvalues, exactEigenvectors, ...
+        tolerance, unpreconditionedMaxIterations, accuracyGateTolerance);
+    scipyPreconditioned = run_scipy_3d_case(gridCache.operatorA, ...
+        gridCache.preconditionerL, initialVectors, exactEigenvalues, ...
+        exactEigenvectors, tolerance, maxIterations, accuracyGateTolerance);
+end
 
 if speedupValid
     iterationReductionFactor = unpreconditioned.iterationCount / ...
@@ -267,6 +291,8 @@ benchmark.solverSpeedup = solverSpeedup;
 benchmark.totalSpeedup = totalSpeedup;
 benchmark.unpreconditioned = unpreconditioned;
 benchmark.preconditioned = preconditioned;
+benchmark.scipyUnpreconditioned = scipyUnpreconditioned;
+benchmark.scipyPreconditioned = scipyPreconditioned;
 
 fprintf('\n3-D LOBPCG benchmark\n');
 fprintf(['Grid: %s, boundaries: {%s}, matrix order: %d, nonzeros: %d, ', ...
@@ -286,6 +312,12 @@ if speedupValid
 else
     fprintf(['Preconditioner speedup: invalidated (one or more solvers failed ', ...
         'convergence or accuracy gate %.1e)\n'], accuracyGateTolerance);
+end
+if ~isempty(scipyUnpreconditioned)
+    print_benchmark_case(['SciPy unpreconditioned (', ...
+        scipyUnpreconditioned.scipyVersion, ')'], scipyUnpreconditioned);
+    print_benchmark_case(['SciPy MIC(0) (', ...
+        scipyPreconditioned.scipyVersion, ')'], scipyPreconditioned);
 end
 end
 
@@ -412,6 +444,13 @@ summary = struct(...
         benchmark.unpreconditioned, benchmark.unpreconditionedMaxIterations), ...
     'modifiedIncompleteCholesky', summarize_solver_result( ...
         benchmark.preconditioned, benchmark.maxIterations));
+if isfield(benchmark, 'scipyUnpreconditioned') && ...
+        ~isempty(benchmark.scipyUnpreconditioned)
+    summary.scipyUnpreconditioned = summarize_solver_result( ...
+        benchmark.scipyUnpreconditioned, benchmark.unpreconditionedMaxIterations);
+    summary.scipyModifiedIncompleteCholesky = summarize_solver_result( ...
+        benchmark.scipyPreconditioned, benchmark.maxIterations);
+end
 end
 
 function write_benchmark_reference(benchmark, filePath)
@@ -424,7 +463,7 @@ benchmark = arrayfun(@summarize_benchmark_case, benchmark);
 runs = cell(1, numel(benchmark));
 for runIndex = 1:numel(benchmark)
     current = benchmark(runIndex);
-    runs{runIndex} = struct(...
+    runRecord = struct(...
         'gridShape', current.gridShape, ...
         'boundaryConditions', {current.boundaryConditions}, ...
         'matrixOrder', current.matrixOrder, ...
@@ -445,6 +484,13 @@ for runIndex = 1:numel(benchmark)
         'totalSpeedup', current.totalSpeedup, ...
         'unpreconditioned', current.unpreconditioned, ...
         'modifiedIncompleteCholesky', current.modifiedIncompleteCholesky);
+    if isfield(current, 'scipyUnpreconditioned') && ...
+            ~isempty(current.scipyUnpreconditioned)
+        runRecord.scipyUnpreconditioned = current.scipyUnpreconditioned;
+        runRecord.scipyModifiedIncompleteCholesky = ...
+            current.scipyModifiedIncompleteCholesky;
+    end
+    runs{runIndex} = runRecord;
 end
 
 reference = struct(...
@@ -567,6 +613,12 @@ summary = struct(...
     'maxResidualNorm', result.maxResidualNorm, ...
     'relativeResidual', result.relativeResidual, ...
     'orthogonalityError', result.orthogonalityError);
+if isfield(result, 'scipyVersion') && ~isempty(result.scipyVersion)
+    summary.scipyVersion = result.scipyVersion;
+end
+if isfield(result, 'setupSeconds') && ~isempty(result.setupSeconds)
+    summary.setupSeconds = result.setupSeconds;
+end
 end
 
 function diffReport = compare_benchmarks(currentRuns, reference)
@@ -579,7 +631,9 @@ comparisonTemplate = struct(...
     'unpreconditionedMaxIterations', NaN, ...
     'referenceFound', false, ...
     'unpreconditioned', [], ...
-    'modifiedIncompleteCholesky', []);
+    'modifiedIncompleteCholesky', [], ...
+    'scipyUnpreconditioned', [], ...
+    'scipyModifiedIncompleteCholesky', []);
 comparisons = repmat(comparisonTemplate, 1, numel(currentRuns));
 referenceMatched = false(1, numel(reference.runs));
 
@@ -611,6 +665,12 @@ for currentIndex = 1:numel(currentRuns)
             compare_solver_results(currentRun.unpreconditioned, []);
         comparisons(currentIndex).modifiedIncompleteCholesky = ...
             compare_solver_results(currentRun.modifiedIncompleteCholesky, []);
+        if isfield(currentRun, 'scipyUnpreconditioned')
+            comparisons(currentIndex).scipyUnpreconditioned = ...
+                compare_solver_results(currentRun.scipyUnpreconditioned, []);
+            comparisons(currentIndex).scipyModifiedIncompleteCholesky = ...
+                compare_solver_results(currentRun.scipyModifiedIncompleteCholesky, []);
+        end
     else
         referenceMatched(matchingIndex) = true;
         referenceRun = reference.runs(matchingIndex);
@@ -619,6 +679,21 @@ for currentIndex = 1:numel(currentRuns)
         comparisons(currentIndex).modifiedIncompleteCholesky = ...
             compare_solver_results(currentRun.modifiedIncompleteCholesky, ...
             referenceRun.modifiedIncompleteCholesky);
+        if isfield(currentRun, 'scipyUnpreconditioned')
+            refScipyU = [];
+            refScipyP = [];
+            if isfield(referenceRun, 'scipyUnpreconditioned')
+                refScipyU = referenceRun.scipyUnpreconditioned;
+            end
+            if isfield(referenceRun, 'scipyModifiedIncompleteCholesky')
+                refScipyP = referenceRun.scipyModifiedIncompleteCholesky;
+            end
+            comparisons(currentIndex).scipyUnpreconditioned = ...
+                compare_solver_results(currentRun.scipyUnpreconditioned, refScipyU);
+            comparisons(currentIndex).scipyModifiedIncompleteCholesky = ...
+                compare_solver_results(currentRun.scipyModifiedIncompleteCholesky, ...
+                refScipyP);
+        end
     end
 end
 
@@ -698,6 +773,11 @@ for runIndex = 1:numel(diffReport.comparisons)
     print_solver_diff('Unpreconditioned', current.unpreconditioned);
     print_solver_diff('Modified incomplete-Cholesky', ...
         current.modifiedIncompleteCholesky);
+    if isfield(current, 'scipyUnpreconditioned') && ...
+            ~isempty(current.scipyUnpreconditioned)
+        print_solver_diff('SciPy unpreconditioned', current.scipyUnpreconditioned);
+        print_solver_diff('SciPy MIC(0)', current.scipyModifiedIncompleteCholesky);
+    end
 end
 for runIndex = 1:numel(diffReport.referenceOnly)
     referenceOnly = diffReport.referenceOnly(runIndex);
@@ -910,6 +990,106 @@ for folderIndex = 1:numel(folders)
     currentPathEntries = strsplit(path, pathsep);
     if any(strcmp(currentPathEntries, folder))
         rmpath(folder);
+    end
+end
+end
+
+function available = scipy_lobpcg_available()
+[status, output] = system([scipy_runner_command({'--version'}), ' 2>&1']);
+available = status == 0;
+if available
+    fprintf('SciPy %s lobpcg runs through scipy_lobpcg_runner.py\n', strtrim(output));
+else
+    fprintf('SciPy lobpcg runs skipped: %s\n', strtrim(output));
+end
+end
+
+function result = run_scipy_3d_case(operatorA, preconditionerL, ...
+        initialVectors, exactEigenvalues, exactEigenvectors, ...
+        tolerance, maxIterations, accuracyGateTolerance)
+inputFile = [tempname, '.mat'];
+outputFile = [tempname, '.mat'];
+fileCleanup = onCleanup(@() delete_existing_files({inputFile, outputFile}));
+problem = 'standard'; %#ok<NASGU>
+A = operatorA; %#ok<NASGU>
+B = []; %#ok<NASGU>
+Y = []; %#ok<NASGU>
+L = preconditionerL; %#ok<NASGU>
+X = double(initialVectors); %#ok<NASGU>
+tol = tolerance; %#ok<NASGU>
+maxiter = maxIterations - 1; %#ok<NASGU>
+returnVectors = 1; %#ok<NASGU>
+if exist('OCTAVE_VERSION', 'builtin')
+    save('-v7', inputFile, 'problem', 'A', 'B', 'Y', 'L', 'X', 'tol', ...
+        'maxiter', 'returnVectors');
+else
+    save(inputFile, 'problem', 'A', 'B', 'Y', 'L', 'X', 'tol', ...
+        'maxiter', 'returnVectors', '-v7');
+end
+[status, output] = system([scipy_runner_command({inputFile, outputFile}), ' 2>&1']);
+if status ~= 0
+    error('BLOPEX:benchmark_lobpcg_3d:ScipyFailed', ...
+        'scipy_lobpcg_runner.py failed: %s', strtrim(output));
+end
+raw = load(outputFile);
+clear fileCleanup
+
+eigenvalues = real(double(raw.eigenvalues(:)));
+[eigenvalues, order] = sort(eigenvalues);
+eigenvectors = double(raw.eigenvectors(:, order));
+operatorAEigenvectors = operatorA * eigenvectors;
+residuals = operatorAEigenvectors - bsxfun(@times, eigenvectors, eigenvalues');
+columnResidualNorms = sqrt(sum(abs(residuals).^2, 1));
+maxResidualNorm = max(columnResidualNorms);
+residualScale = max(norm(operatorAEigenvectors, 'fro'), eps('double'));
+relativeResidual = norm(residuals, 'fro') / residualScale;
+maxEigenvalueError = max(abs(eigenvalues - exactEigenvalues));
+eigenvectorSubspaceError = eigenvector_subspace_error(exactEigenvectors, eigenvectors);
+orthogonalityError = norm(eigenvectors' * eigenvectors - ...
+    eye(size(eigenvectors, 2)), 'fro');
+iterationCount = size(raw.lambdaHistory, 1) - 2;
+failureFlag = double(~all(raw.residualNormsHistory(end, :) <= tolerance));
+accuracyPassed = (failureFlag == 0) && ...
+    (maxEigenvalueError <= accuracyGateTolerance);
+
+result = struct(...
+    'eigenvectors', eigenvectors, ...
+    'eigenvalues', eigenvalues, ...
+    'maxEigenvalueError', maxEigenvalueError, ...
+    'eigenvectorSubspaceError', eigenvectorSubspaceError, ...
+    'maxResidualNorm', maxResidualNorm, ...
+    'relativeResidual', relativeResidual, ...
+    'orthogonalityError', orthogonalityError, ...
+    'failureFlag', failureFlag, ...
+    'accuracyPassed', accuracyPassed, ...
+    'lastWarningId', '', ...
+    'iterationCount', iterationCount, ...
+    'lambdaHistory', raw.lambdaHistory.', ...
+    'residualNormsHistory', raw.residualNormsHistory.', ...
+    'setupSeconds', double(raw.setupSeconds), ...
+    'solverSeconds', double(raw.solverSeconds), ...
+    'scipyVersion', strtrim(char(raw.scipyVersion)));
+end
+
+function command = scipy_runner_command(arguments)
+pythonExecutable = getenv('BLOPEX_PYTHON');
+if isempty(pythonExecutable)
+    pythonExecutable = 'python';
+end
+runner = fullfile(fileparts(mfilename('fullpath')), 'scipy_lobpcg_runner.py');
+parts = [{pythonExecutable, runner}, arguments];
+for index = 1:numel(parts)
+    if any(parts{index} == ' ')
+        parts{index} = ['"', parts{index}, '"'];
+    end
+end
+command = strjoin(parts, ' ');
+end
+
+function delete_existing_files(paths)
+for index = 1:numel(paths)
+    if exist(paths{index}, 'file') == 2
+        delete(paths{index});
     end
 end
 end

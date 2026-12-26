@@ -31,7 +31,8 @@ function results = benchmark_lobpcg_solvers(mikotaSizes, sakuraiSizes, ...
 %   benchmark, so it needs no Python interface and works in MATLAB and GNU
 %   Octave alike. The Python executable is BLOPEX_PYTHON if that environment
 %   variable is set, else python on the system path; if it cannot run SciPy,
-%   these rows are skipped. SciPy runs maxiter + 1 Rayleigh-Ritz steps, so it
+%   these rows are skipped. Set BLOPEX_SCIPY_LOBPCG to a lobpcg.py path to
+%   benchmark an alternate/PR implementation. SciPy runs maxiter + 1 Rayleigh-Ritz steps, so it
 %   gets maxiter = maxIterations - 1. Its iteration count, the Rayleigh-Ritz
 %   steps of its loop, comes from its history as for LOBPCG, up to its best
 %   iterate, with which that history ends; its failureFlag is 1 if its

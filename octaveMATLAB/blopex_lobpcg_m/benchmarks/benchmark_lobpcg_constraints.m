@@ -39,6 +39,13 @@ function results = benchmark_lobpcg_constraints(gridSizes2D, gridSizes3D, ...
 %   exact dense eig (or unprec/prec agreement on the 3-D problem). Speedups
 %   are reported only when both baseline and preconditioned runs pass.
 %
+%   SCIPY COMPARISON
+%   When Python with SciPy is available (BLOPEX_PYTHON if set, else python
+%   on PATH), each family also runs scipy.sparse.linalg.lobpcg through
+%   scipy_lobpcg_runner.py on the same operators, constraints Y, initial
+%   vectors, and preconditioner factor. Set BLOPEX_SCIPY_LOBPCG to a
+%   lobpcg.py path to benchmark an alternate/PR implementation.
+%
 %   REFERENCE AND DIFF FILES
 %   Default JSON outputs are runtime-tagged beside this file:
 %   benchmark_lobpcg_constraints_reference_matlab.json (MATLAB) or
@@ -118,24 +125,28 @@ assert(strcmpi(resolvedLobpcgPath, expectedLobpcgPath), ...
 
 rngState = rng;
 rngCleanup = onCleanup(@() rng(rngState));
+useScipy = scipy_lobpcg_available();
 
 cases = {};
 for gridIdx = 1:numel(gridSizes2D)
     gridShape = reshape(double(gridSizes2D{gridIdx}), 1, []);
     assert(numel(gridShape) == 2 && all(gridShape >= 4), ...
         '2-D grids must be [nx, ny] with nx, ny >= 4.');
-    cases = [cases, run_2d_laplacian_cases(gridShape, blockSizes, 3100 + 20 * gridIdx)]; %#ok<AGROW>
-    cases = [cases, run_2d_fem_cases(gridShape, blockSizes, 3200 + 20 * gridIdx)]; %#ok<AGROW>
+    cases = [cases, run_2d_laplacian_cases(gridShape, blockSizes, ...
+        3100 + 20 * gridIdx, useScipy)]; %#ok<AGROW>
+    cases = [cases, run_2d_fem_cases(gridShape, blockSizes, ...
+        3200 + 20 * gridIdx, useScipy)]; %#ok<AGROW>
 end
 for gridIdx = 1:numel(gridSizes3D)
     gridShape = reshape(double(gridSizes3D{gridIdx}), 1, []);
     assert(numel(gridShape) == 3 && all(gridShape >= 4), ...
         '3-D grids must be [nx, ny, nz] with nx, ny, nz >= 4.');
-    cases = [cases, run_3d_laplacian_cases(gridShape, blockSizes, 3300 + 20 * gridIdx)]; %#ok<AGROW>
+    cases = [cases, run_3d_laplacian_cases(gridShape, blockSizes, ...
+        3300 + 20 * gridIdx, useScipy)]; %#ok<AGROW>
 end
 for idx = 1:numel(mikotaSizes)
     n = mikotaSizes(idx);
-    cases = [cases, run_mikota_constrained_cases(n, 3400 + idx)]; %#ok<AGROW>
+    cases = [cases, run_mikota_constrained_cases(n, 3400 + idx, useScipy)]; %#ok<AGROW>
 end
 
 if isempty(cases)
@@ -147,7 +158,7 @@ update_reference_and_diff(results, referenceJsonPath, diffJsonPath);
 clear pathCleanup rngCleanup
 end
 
-function cases = run_2d_laplacian_cases(gridShape, blockSizes, baseSeed)
+function cases = run_2d_laplacian_cases(gridShape, blockSizes, baseSeed, useScipy)
 nx = gridShape(1);
 ny = gridShape(2);
 n = nx * ny;
@@ -190,10 +201,22 @@ for bIdx = 1:numel(blockSizes)
     [unprecRecord, precRecord] = attach_pair_speedup(unprecRecord, precRecord);
     print_pair_speedup(unprecRecord, precRecord);
     cases = [cases, {unprecRecord, precRecord}]; %#ok<AGROW>
+    if useScipy
+        scipyUnprec = run_constrained_scipy_case('laplacian_2d_constrained', ...
+            n, m, constraintCount, seed, 'scipy_unpreconditioned', ...
+            'standard', operatorA, [], [], constraints, initialVectors, ...
+            tolerance, unprecMaxIter, accuracyTol, exactValues);
+        scipyPrec = run_constrained_scipy_case('laplacian_2d_constrained', ...
+            n, m, constraintCount, seed, 'scipy_mic0_preconditioned', ...
+            'standard', operatorA, [], cholL, constraints, initialVectors, ...
+            tolerance, precMaxIter, accuracyTol, exactValues);
+        [scipyUnprec, scipyPrec] = attach_pair_speedup(scipyUnprec, scipyPrec);
+        cases = [cases, {scipyUnprec, scipyPrec}]; %#ok<AGROW>
+    end
 end
 end
 
-function cases = run_2d_fem_cases(gridShape, blockSizes, baseSeed)
+function cases = run_2d_fem_cases(gridShape, blockSizes, baseSeed, useScipy)
 nx = gridShape(1);
 ny = gridShape(2);
 n = nx * ny;
@@ -238,10 +261,22 @@ for bIdx = 1:numel(blockSizes)
     [unprecRecord, precRecord] = attach_pair_speedup(unprecRecord, precRecord);
     print_pair_speedup(unprecRecord, precRecord);
     cases = [cases, {unprecRecord, precRecord}]; %#ok<AGROW>
+    if useScipy
+        scipyUnprec = run_constrained_scipy_case('generalized_fem_constrained', ...
+            n, m, constraintCount, seed, 'scipy_unpreconditioned', ...
+            'standard', stiffnessA, massB, [], constraints, initialVectors, ...
+            tolerance, unprecMaxIter, accuracyTol, exactValues);
+        scipyPrec = run_constrained_scipy_case('generalized_fem_constrained', ...
+            n, m, constraintCount, seed, 'scipy_mic0_preconditioned', ...
+            'standard', stiffnessA, massB, cholL, constraints, initialVectors, ...
+            tolerance, precMaxIter, accuracyTol, exactValues);
+        [scipyUnprec, scipyPrec] = attach_pair_speedup(scipyUnprec, scipyPrec);
+        cases = [cases, {scipyUnprec, scipyPrec}]; %#ok<AGROW>
+    end
 end
 end
 
-function cases = run_3d_laplacian_cases(gridShape, blockSizes, baseSeed)
+function cases = run_3d_laplacian_cases(gridShape, blockSizes, baseSeed, useScipy)
 nx = gridShape(1);
 ny = gridShape(2);
 nz = gridShape(3);
@@ -301,10 +336,22 @@ for bIdx = 1:numel(blockSizes)
     [unprecRecord, precRecord] = attach_pair_speedup(unprecRecord, precRecord);
     print_pair_speedup(unprecRecord, precRecord);
     cases = [cases, {unprecRecord, precRecord}]; %#ok<AGROW>
+    if useScipy
+        scipyUnprec = run_constrained_scipy_case('laplacian_3d_constrained', ...
+            n, m, constraintCount, seed, 'scipy_unpreconditioned', ...
+            'standard', operatorA, [], [], constraints, initialVectors, ...
+            tolerance, unprecMaxIter, accuracyTol, precValues);
+        scipyPrec = run_constrained_scipy_case('laplacian_3d_constrained', ...
+            n, m, constraintCount, seed, 'scipy_mic0_preconditioned', ...
+            'standard', operatorA, [], cholL, constraints, initialVectors, ...
+            tolerance, precMaxIter, accuracyTol, precValues);
+        [scipyUnprec, scipyPrec] = attach_pair_speedup(scipyUnprec, scipyPrec);
+        cases = [cases, {scipyUnprec, scipyPrec}]; %#ok<AGROW>
+    end
 end
 end
 
-function cases = run_mikota_constrained_cases(n, seed)
+function cases = run_mikota_constrained_cases(n, seed, useScipy)
 m = 6;
 tolerance = 1e-6;
 maxIter = 80;
@@ -383,6 +430,18 @@ fprintf('  Speedup vs dense projected eig: sparse %.2fx, matrix-free %.2fx\n', .
     sparseRecord.speedupVsBaseline, matrixFreeRecord.speedupVsBaseline);
 
 cases = {eigRecord, sparseRecord, matrixFreeRecord};
+if useScipy
+    scipyRecord = run_constrained_scipy_case('mikota_constrained', ...
+        n, m, constraintCount, seed, 'scipy_single_chol', ...
+        'mikota_constrained', Ksparse, Msparse, [], constraints, ...
+        initialVectors, tolerance, maxIter, accuracyTol, exactValues);
+    if scipyRecord.accuracyPassed
+        scipyRecord.speedupVsBaseline = eigSeconds / ...
+            max(scipyRecord.totalSeconds, eps('double'));
+        scipyRecord.speedupValid = true;
+    end
+    cases{end + 1} = scipyRecord;
+end
 end
 
 function [record, computedValues] = run_constrained_lobpcg_case( ...
@@ -438,6 +497,62 @@ eigenvectors = double(eigenvectors(:, order));
 % the postprocessing columns of the history, at most maxIterations.
 iterationCount = size(lambdaHistory, 2) - 2;
 
+record = evaluate_constrained_solution(problem, n, m, constraintCount, seed, ...
+    solverMode, evalA, evalB, constraints, eigenvectors, computedValues, ...
+    iterationCount, failureFlag, lastWarningId, tolerance, maxIterations, ...
+    accuracyTolerance, exactValues, setupSeconds, solverSeconds);
+end
+
+function [record, computedValues] = run_constrained_scipy_case( ...
+        problem, n, m, constraintCount, seed, solverMode, runnerProblem, ...
+        operatorA, operatorB, preconditionerL, constraints, initialVectors, ...
+        tolerance, maxIterations, accuracyTolerance, exactValues)
+inputFile = [tempname, '.mat'];
+outputFile = [tempname, '.mat'];
+fileCleanup = onCleanup(@() delete_existing_files({inputFile, outputFile}));
+A = operatorA; %#ok<NASGU>
+B = operatorB; %#ok<NASGU>
+Y = double(constraints); %#ok<NASGU>
+L = preconditionerL; %#ok<NASGU>
+X = double(initialVectors); %#ok<NASGU>
+tol = tolerance; %#ok<NASGU>
+maxiter = maxIterations - 1; %#ok<NASGU>
+returnVectors = 1; %#ok<NASGU>
+savedProblem = problem;
+problem = runnerProblem; %#ok<NASGU>
+if exist('OCTAVE_VERSION', 'builtin')
+    save('-v7', inputFile, 'problem', 'A', 'B', 'Y', 'L', 'X', 'tol', ...
+        'maxiter', 'returnVectors');
+else
+    save(inputFile, 'problem', 'A', 'B', 'Y', 'L', 'X', 'tol', ...
+        'maxiter', 'returnVectors', '-v7');
+end
+problem = savedProblem;
+[status, output] = system([scipy_runner_command({inputFile, outputFile}), ' 2>&1']);
+if status ~= 0
+    error('BLOPEX:benchmark_lobpcg_constraints:ScipyFailed', ...
+        'scipy_lobpcg_runner.py failed for %s: %s', solverMode, strtrim(output));
+end
+raw = load(outputFile);
+clear fileCleanup
+
+computedValues = real(double(raw.eigenvalues(:)));
+[computedValues, order] = sort(computedValues);
+eigenvectors = double(raw.eigenvectors(:, order));
+iterationCount = size(raw.lambdaHistory, 1) - 2;
+failureFlag = double(~all(raw.residualNormsHistory(end, :) <= tolerance));
+record = evaluate_constrained_solution(problem, n, m, constraintCount, seed, ...
+    solverMode, operatorA, operatorB, constraints, eigenvectors, computedValues, ...
+    iterationCount, failureFlag, '', tolerance, maxIterations, ...
+    accuracyTolerance, exactValues, double(raw.setupSeconds), ...
+    double(raw.solverSeconds));
+end
+
+function record = evaluate_constrained_solution(problem, n, m, constraintCount, ...
+        seed, solverMode, evalA, evalB, constraints, eigenvectors, ...
+        computedValues, iterationCount, failureFlag, lastWarningId, ...
+        tolerance, maxIterations, accuracyTolerance, exactValues, ...
+        setupSeconds, solverSeconds)
 % Evaluate projected residual, normalized constraint violation, and B-orthonormality.
 ax = evalA * eigenvectors;
 normY = bsxfun(@rdivide, constraints, sqrt(sum(constraints .^ 2, 1)));
@@ -988,6 +1103,39 @@ if wasAdded && ~strcmpi(folder, pwd)
     currentPathEntries = strsplit(path, pathsep);
     if any(strcmp(currentPathEntries, folder))
         rmpath(folder);
+    end
+end
+end
+
+function available = scipy_lobpcg_available()
+[status, output] = system([scipy_runner_command({'--version'}), ' 2>&1']);
+available = status == 0;
+if available
+    fprintf('SciPy %s lobpcg runs through scipy_lobpcg_runner.py\n', strtrim(output));
+else
+    fprintf('SciPy lobpcg runs skipped: %s\n', strtrim(output));
+end
+end
+
+function command = scipy_runner_command(arguments)
+pythonExecutable = getenv('BLOPEX_PYTHON');
+if isempty(pythonExecutable)
+    pythonExecutable = 'python';
+end
+runner = fullfile(fileparts(mfilename('fullpath')), 'scipy_lobpcg_runner.py');
+parts = [{pythonExecutable, runner}, arguments];
+for index = 1:numel(parts)
+    if any(parts{index} == ' ')
+        parts{index} = ['"', parts{index}, '"'];
+    end
+end
+command = strjoin(parts, ' ');
+end
+
+function delete_existing_files(paths)
+for index = 1:numel(paths)
+    if exist(paths{index}, 'file') == 2
+        delete(paths{index});
     end
 end
 end
