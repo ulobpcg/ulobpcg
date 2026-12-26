@@ -4,7 +4,7 @@ Reference MATLAB and GNU Octave LOBPCG solver sources and examples. The BLOPEX f
 
 ## Target & Tracked Sources
 
-- **[`lobpcg.m`](../blopex_lobpcg_m/src/lobpcg.m) (Rev. 4.19+, BLOPEX)**: Canonical reference implementation, developed in [`../blopex_lobpcg_m/`](../blopex_lobpcg_m/README.md) since 2026-12-23 and before that in `lobpcg/blopex` (current SHA-256 `db4eb7337c31bc98`; historical Rev. 4.19 audit snapshot `060014fb91d250db` in [`audit_rev_4_19_f1c6afd.md`](../blopex_lobpcg_m/docs/audit_rev_4_19_f1c6afd.md)), featuring:
+- **[`lobpcg.m`](../blopex_lobpcg_m/src/lobpcg.m) (Rev. 4.19+, BLOPEX)**: Canonical reference implementation, developed in [`../blopex_lobpcg_m/`](../blopex_lobpcg_m/README.md) since 2026-12-23 and before that in `lobpcg/blopex` (current SHA-256 `3f3cd915dd0f490d`; historical Rev. 4.19 audit snapshot `060014fb91d250db` in [`audit_rev_4_19_f1c6afd.md`](../blopex_lobpcg_m/docs/audit_rev_4_19_f1c6afd.md)), featuring:
   - All seven post-2007 stabilization safeguards (including explicit Cholesky `rayleigh_ritz`, sticky eigenvalue-scale-aware `explicitGramFlag`, capped precision-scaled `condestG`, consistent $\widehat{AX}^* W_{\mathcal{I}}$ Gram assembly, and final exact Rayleigh--Ritz), plus skew-Hermiticity $P$-drift guards and on-demand SVQB rank-reduction fallback for $R$ and $P$.
   - Unified primal–dual **non-$`(A,B)`$-invariant linear constraints** $Y^* B x = 0$ with CholeskyQR2 bases, Schur-complement projected preconditioning $P_T T P_T^\ast$, and zero-matvec constraint-drift stabilization.
   - Native `single`/`double` real/complex, sparse/dense/function-handle, mixed-precision, and MATLAB `codistributed` support.

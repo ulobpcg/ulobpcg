@@ -1116,10 +1116,24 @@ for iterationNumber=1:maxIterations+1
             cholFlag = -1; %numerically dependent, gh-27325
         end
         if  cholFlag == 0
-            blockVectorR = like_block(blockVectorR/cholRBR, blockVectorR);
+            %Multiply by the inverse Cholesky factor, as in SciPy, rather
+            %than dividing by cholRBR: V/U transposes V twice and peaks
+            %about 1 block higher in MATLAB and GNU Octave, gh-27362
+            cholRBR = invert_cholesky(cholRBR);
+            if issparse(blockVectorR) && isa(cholRBR, 'double')
+                blockVectorR = like_block(...
+                    blockVectorR*sparse(cholRBR), blockVectorR);
+            else
+                blockVectorR = like_block(blockVectorR*cholRBR, blockVectorR);
+            end
             if ~isempty(operatorB)
-                blockVectorBR = like_block(...
-                    blockVectorBR/cholRBR, blockVectorBR);
+                if issparse(blockVectorBR) && isa(cholRBR, 'double')
+                    blockVectorBR = like_block(...
+                        blockVectorBR*sparse(cholRBR), blockVectorBR);
+                else
+                    blockVectorBR = like_block(...
+                        blockVectorBR*cholRBR, blockVectorBR);
+                end
             end
             retryUseless = false;
             break
@@ -1257,12 +1271,12 @@ for iterationNumber=1:maxIterations+1
         restart=1;
     end
     
-    % (A*X)'*R and below (B*X)'*R, not X'*(A*R) and X'*(B*R) as in SciPy:
-    % the rows of X in the Gram matrices then use only the A*X and B*X
-    % updated in the loop, as in gramXAX and gramXAP. With the fresh A*R
-    % instead, iterations continued past convergence, where [X R P] is
-    % nearly dependent, gave spurious Ritz values (in the test
-    % test_non_invariant_forced_iteration_stability)
+    % (A*X)'*R and below (B*X)'*R, not X'*(A*R) and X'*(B*R) (as in older
+    % SciPy; updated in gh-27325): the rows of X in the Gram matrices then
+    % use only the A*X and B*X updated in the loop, as in gramXAX and
+    % gramXAP. With the fresh A*R instead, iterations continued past
+    % convergence, where [X R P] is nearly dependent, gave spurious Ritz
+    % values (in the test test_non_invariant_forced_iteration_stability)
     gramXAR=mygather(full(blockVectorAX'*blockVectorR));
     gramRAR=mygather(full(blockVectorAR'*blockVectorR));
     gramRAR=(gramRAR'+gramRAR)*0.5;
@@ -1330,13 +1344,31 @@ for iterationNumber=1:maxIterations+1
             end
             restart = 1;
         elseif  cholFlag == 0
-            blockVectorP = like_block(...
-                blockVectorP/cholPBP, blockVectorP);
-            blockVectorAP = like_block(...
-                blockVectorAP/cholPBP, blockVectorAP);
+            %Multiply by the inverse Cholesky factor rather than dividing by
+            %cholPBP: V/U peaks ~1 block higher here in MATLAB and Octave,
+            %gh-27362
+            cholPBP = invert_cholesky(cholPBP);
+            if issparse(blockVectorP) && isa(cholPBP, 'double')
+                blockVectorP = like_block(...
+                    blockVectorP*sparse(cholPBP), blockVectorP);
+            else
+                blockVectorP = like_block(blockVectorP*cholPBP, blockVectorP);
+            end
+            if issparse(blockVectorAP) && isa(cholPBP, 'double')
+                blockVectorAP = like_block(...
+                    blockVectorAP*sparse(cholPBP), blockVectorAP);
+            else
+                blockVectorAP = like_block(...
+                    blockVectorAP*cholPBP, blockVectorAP);
+            end
             if ~isempty(operatorB)
-                blockVectorBP = like_block(...
-                    blockVectorBP/cholPBP, blockVectorBP);
+                if issparse(blockVectorBP) && isa(cholPBP, 'double')
+                    blockVectorBP = like_block(...
+                        blockVectorBP*sparse(cholPBP), blockVectorBP);
+                else
+                    blockVectorBP = like_block(...
+                        blockVectorBP*cholPBP, blockVectorBP);
+                end
             end
         else
             %P, B*P and A*P are handed over likewise, gh-27362
@@ -1983,6 +2015,18 @@ flag = ~(rcond(bsxfun(@rdivide, cholFactor, d)) > ...
     eps(class(cholFactor))^(1/3));
 end
 
+function invU = invert_cholesky(U)
+%INVERT_CHOLESKY Inverse of a well-conditioned upper-triangular Cholesky
+%factor U, computed via its column-scaled factor U*D^-1 so diagonal scaling
+%cannot trigger badly-scaled warnings; multiplying V*invU avoids the
+%transposes of V/U and lowers temporary memory in MATLAB and GNU Octave,
+%gh-27362.
+U = full(U);
+d = sqrt(sum(abs(U).^2, 1));
+invU = bsxfun(@rdivide, ...
+    bsxfun(@rdivide, U, d) \ eye(size(U), class(U)), d.');
+end
+
 function [V, BV, AV, monitor] = b_orthonormalize_reduce(gram, V, BV, AV, ...
     X, BX, QC, Y, coordBY, AY, checkHermitian, mygather, monitor)
 %B_ORTHONORMALIZE_REDUCE B-orthonormalize the numerically independent part
@@ -2100,12 +2144,13 @@ for attempt = 1:2
     [U, cholFlag] = chol((gram + gram')*0.5);
     monitor = memory_track(monitor, 'reduction U', U);
     if cholFlag == 0 && ~ill_conditioned_factor(U)
-        V = V/U;
+        U = invert_cholesky(U);
+        V = V*U;
         if hasB
-            BV = BV/U;
+            BV = BV*U;
         end
         if ~isempty(AV)
-            AV = AV/U;
+            AV = AV*U;
         end
         %V, BV and AV are returned, and registered again by the caller
         monitor = memory_release(monitor, 'reduction gram', 'reduction Q', ...

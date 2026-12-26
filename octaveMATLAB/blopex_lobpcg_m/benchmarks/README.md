@@ -36,7 +36,7 @@ Each benchmark automatically puts [`../src/`](../src/README.md) (and this folder
     - In-place arithmetic: MATLAB computes `V = V - X*C` for a local `V` in the memory of `V`, with one temporary, `X*C`; Octave makes the result too.
     - In-place calls: MATLAB lets a function called as `[V, BV] = f(V, BV)`, whose inputs and outputs have the same names, work on the caller's arrays, so the reductions of $R$ and $P$ release each block once reduced, as in SciPy; Octave passes copies. Handing the blocks over in this form lowered MATLAB's peak in the reductions with $B$ by 3 blocks, and Octave's not at all.
     - `eig`: MATLAB's `eig` of a dense Hermitian matrix of size $m = 3 k$ uses MKL's multithreaded solver, with about $12.8 m^2$ of workspace on 8 threads ( $3.2 m^2$ on one), and Octave's about $3 m^2$; MATLAB peaks much higher at a large $k$.
-    - Right division by a triangular factor, `V/U`, takes about 2.3 blocks of temporaries in MATLAB and 3.1 in Octave (`V*inv(U)` would take 1.0 and 2.1); MATLAB's peak in normal runs is at such a division, in the B-orthonormalization of $P$.
+    - Right division by a triangular factor, `V/U`, takes about 2.3 blocks of temporaries in MATLAB and 3.1 in Octave, whereas multiplying by a column-scaled inverse of `U` (`invert_cholesky`, `V*invU`) takes 1.0 and 2.1, lowering `reductionB` from 10.59 to 10.11 in MATLAB and from 13.13 to 12.25 in Octave (normal runs then remain capped by the Ritz update of $P$).
     - Octave computes `A'*A` of one array by a symmetric product (`syrk`) and `A'*B` of two arrays by `gemm`, which round differently. This is no memory difference, but it is why keeping only the active columns changed Octave's results without $B$ at rounding level, once some columns have converged, and left MATLAB's bitwise the same.
   - The peaks of `lobpcg.m` (December 2026), and of SciPy's `lobpcg` in 1.18.1 and in [scipy#27345](https://github.com/scipy/scipy/pull/27345) (`--scipy-lobpcg`), in blocks of $n \times k$, on an 8-core machine with the default threads:
 
@@ -44,7 +44,7 @@ Each benchmark automatically puts [`../src/`](../src/README.md) (and this folder
     | --- | --- | --- | --- | --- |
     | `normalB` | 11.60 | 12.13 | 19.56 | 10.55 |
     | `normal` | 8.46 | 9.12 | 14.55 | 7.54 |
-    | `reductionB` | 10.59 | 13.13 | 16.56 | 11.05 |
+    | `reductionB` | 10.11 | 12.25 | 16.56 | 11.05 |
     | `reductionYB` | 11.12 | 13.88 | 16.81 | 11.55 |
     | `reduction` | 7.73 | 9.37 | 5.54 | 8.17 |
     | `largeB` | 35.85 | 19.61 | 26.31 | 16.45 |

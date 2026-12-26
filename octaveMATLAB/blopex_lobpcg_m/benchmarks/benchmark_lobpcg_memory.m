@@ -48,9 +48,10 @@ function benchmark_lobpcg_memory(scenario, n, blockSize, maxIterations)
 %     threads (3.2*m^2 on one); Octave's needs about 3*m^2. MATLAB peaks
 %     much higher at a large block size.
 %   - Right division by a triangular factor, V/U, takes about 2.3 blocks of
-%     temporaries in MATLAB and 3.1 in Octave (V*inv(U) would take 1.0 and
-%     2.1); MATLAB peaks at such a division in normal runs, in the
-%     B-orthonormalization of P.
+%     temporaries in MATLAB and 3.1 in Octave, whereas multiplying by a
+%     column-scaled inverse of U (invert_cholesky, V*invU) takes 1.0 and
+%     2.1, lowering reduction peaks (normal runs then remain capped by the
+%     Ritz update of P).
 %   - Octave computes A'*A of one array by a symmetric product (syrk) and
 %     A'*B of two arrays by gemm, which round differently. This is no
 %     memory difference, but it is why keeping only the active columns
