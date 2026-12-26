@@ -1685,19 +1685,24 @@ for iterationNumber=1:maxIterations+1
     coordR = coordX(blockSize+1:blockSize+activeRSize,:);
     if ~restart
         coordP = coordX(blockSize+activeRSize+1:blockSize+activeRSize+activePSize,:);
-        blockVectorP = blockVectorR*coordR + ...
-            blockVectorP*coordP;
-        memoryMonitor = memory_track(memoryMonitor, 'blockVectorP', blockVectorP);
+        %Overwrite R (then A*R, B*R) with its part before multiplying P, so
+        %the old R is freed first and MATLAB adds P*coordP in place, gh-27362
+        blockVectorR = blockVectorR*coordR;
+        blockVectorR = blockVectorR + blockVectorP*coordP;
+        blockVectorP = blockVectorR;
         blockVectorR = [];
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorP', blockVectorP);
         memoryMonitor = memory_release(memoryMonitor, 'blockVectorR');
-        blockVectorAP = blockVectorAR*coordR + ...
-            blockVectorAP*coordP;
-        memoryMonitor = memory_track(memoryMonitor, 'blockVectorAP', blockVectorAP);
+        blockVectorAR = blockVectorAR*coordR;
+        blockVectorAR = blockVectorAR + blockVectorAP*coordP;
+        blockVectorAP = blockVectorAR;
         blockVectorAR = [];
+        memoryMonitor = memory_track(memoryMonitor, 'blockVectorAP', blockVectorAP);
         memoryMonitor = memory_release(memoryMonitor, 'blockVectorAR');
         if ~isempty(operatorB)
-            blockVectorBP = blockVectorBR*coordR + ...
-                blockVectorBP*coordP;
+            blockVectorBR = blockVectorBR*coordR;
+            blockVectorBR = blockVectorBR + blockVectorBP*coordP;
+            blockVectorBP = blockVectorBR;
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorBP', blockVectorBP);
         end
         blockVectorBR = [];

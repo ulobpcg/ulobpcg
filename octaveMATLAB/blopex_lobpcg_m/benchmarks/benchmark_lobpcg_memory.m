@@ -50,8 +50,10 @@ function benchmark_lobpcg_memory(scenario, n, blockSize, maxIterations)
 %   - Right division by a triangular factor, V/U, takes about 2.3 blocks of
 %     temporaries in MATLAB and 3.1 in Octave, whereas multiplying by a
 %     column-scaled inverse of U (invert_cholesky, V*invU) takes 1.0 and
-%     2.1, lowering reduction peaks (normal runs then remain capped by the
-%     Ritz update of P).
+%     2.1. Combining V*invU with an in-place Ritz update of P, AP, and BP
+%     (overwriting R, AR, and BR before adding P*coordP) lowers both
+%     MATLAB and Octave peaks by about 1.0 block in normal runs and
+%     0.5-0.9 blocks in reductions.
 %   - Octave computes A'*A of one array by a symmetric product (syrk) and
 %     A'*B of two arrays by gemm, which round differently. This is no
 %     memory difference, but it is why keeping only the active columns
