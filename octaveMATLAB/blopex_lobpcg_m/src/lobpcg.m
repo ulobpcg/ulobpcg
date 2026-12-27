@@ -854,12 +854,14 @@ activeMask = true(blockSize,1);
 %The main part of the method is the loop of the CG method: begin
 %The extra pass maxIterations+1 only computes the residuals of the last
 %iterate, for the convergence check and the histories, and then stops.
-explicitGramFlag = false; %implicit Gram matrices until the residuals are small
+%implicit Gram matrices until the residuals are small or X is not normalized
+explicitGramFlag = false;
 %Whether A*X and B*X were just computed, not updated by the recurrence, and
 %whether their last recomputation for dependent residuals did not help,
 %gh-27325 (as in SciPy)
 axFresh = true;
 retryUseless = false;
+rankLost = false; %whether dependent residuals or P were reduced so far, gh-27325
 %The constraints for b_orthonormalize_reduce, empty if there are none: Q_C,
 %A*Q_C or A*Y, and with operatorB also Y and coordBY
 if ~hasConstraints
@@ -1160,6 +1162,7 @@ for iterationNumber=1:maxIterations+1
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorBR', blockVectorBR);
         end
         memoryMonitor = memory_track(memoryMonitor, 'blockVectorR', blockVectorR);
+        rankLost = true;
         if ~isempty(blockVectorR)
             blockVectorR = like_block(blockVectorR, templateR);
             if ~isempty(operatorB)
@@ -1324,6 +1327,7 @@ for iterationNumber=1:maxIterations+1
             end
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorP', blockVectorP);
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorAP', blockVectorAP);
+            rankLost = true;
             if isempty(blockVectorP)
                 %no warning by default, as for the other restarts and in
                 %SciPy, since lobpcg goes on without P in this step
@@ -1436,6 +1440,19 @@ for iterationNumber=1:maxIterations+1
     % if it exceeds 1, so that scaling operatorA up does not delay the switch
     explicitGramFlag = explicitGramFlag || ~any(mygather(residualNorms) > ...
         myeps^0.6*max(1, mygather(max(abs(lambda)))));
+    % The implicit Gram matrices take X as B-orthonormal and R as B-orthogonal
+    % to X. Nearly dependent residuals are not B-orthogonal to X, and
+    % iterations that go on after them can lose X, while the residual norms
+    % stay above the threshold if the norm of A is large. So once R or P was
+    % reduced, the Gram matrices also become explicit as soon as a column of
+    % X is not B-normalized, gh-27325 (as in SciPy)
+    if rankLost && ~explicitGramFlag
+        if isempty(operatorB)
+            explicitGramFlag = is_denormalized(blockVectorX, blockVectorX, mygather);
+        else
+            explicitGramFlag = is_denormalized(blockVectorX, blockVectorBX, mygather);
+        end
+    end
     
     activeRSize=size(blockVectorR,2); %fewer than active if R was reduced
     
@@ -1999,6 +2016,17 @@ function skewed = is_skewed(gram)
 skew = gram - gram';
 e = eps(class(gram));
 skewed = norm(skew,'fro')^2*(1+e) > 4*e*norm(gram,'fro')^2;
+end
+
+function flag = is_denormalized(X, BX, mygather)
+%IS_DENORMALIZED True if the squared B-norm of a column of X is not 1 up to
+%sqrt(eps), gh-27325 (SciPy's _is_denormalized), one column at a time,
+%without temporaries of the size of X.
+defect = 0;
+for j = 1:size(X,2)
+    defect = max(defect, abs(double(real(mygather(full(BX(:,j)'*X(:,j))))) - 1));
+end
+flag = defect > sqrt(eps(class(mygather(full(X(1,1))))));
 end
 
 function flag = ill_conditioned_factor(cholFactor)

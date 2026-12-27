@@ -83,6 +83,7 @@ function test_lobpcg
         run_case('goes on out of space with sparse initial vectors', @test_sparse_coordinate_start), ...
         run_case('goes on when a perturbed projector runs out of space', @test_perturbed_projector), ...
         run_case('goes on out of space with constraints', @test_perturbed_projector_constraints), ...
+        run_case('keeps the eigenvectors past convergence for a large norm', @test_large_norm_past_convergence), ...
         run_case('uses explicit Gram matrices near convergence', @test_explicit_gram_path), ...
         run_case('returns histories and produces diagnostics', @test_histories_and_diagnostics), ...
         run_case('reports sparse-constraint mismatch', @test_sparsity_warning), ...
@@ -911,6 +912,45 @@ function test_perturbed_projector_constraints
         end
     end
     assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));
+end
+
+function test_large_norm_past_convergence
+    % As test_large_norm_past_convergence in SciPy, on the same matrices and
+    % initial vectors, gh-27325: the eigenvectors of a matrix of a large
+    % norm must not be lost when the iterations go on past convergence with
+    % dependent residuals, although the residual norms never get small
+    % enough for explicit Gram matrices. Before lobpcg.m made the Gram
+    % matrices explicit once a column of X is not normalized, they were lost
+    % for the shifts 29 and 49 in MATLAB, 6 and 14 in GNU Octave, and 1, 2,
+    % 3 and 54 in SciPy.
+    % The class, n, blockSize, gap, maxIterations, and the shift
+    cases = {'single', 50, 4, 1e5, 200, 1; 'single', 50, 4, 1e5, 200, 2; ...
+        'single', 50, 4, 1e5, 200, 3; 'double', 100, 2, 5e7, 300, 6; ...
+        'double', 100, 2, 5e7, 300, 14; 'double', 100, 2, 5e7, 300, 29; ...
+        'double', 100, 2, 5e7, 300, 49; 'double', 100, 2, 5e7, 300, 54};
+    % Restarts past convergence warn in single
+    warningState = warning;
+    [previousWarningMessage, previousWarningId] = lastwarn;
+    cleanup = onCleanup(@() restore_warning_state(warningState, ...
+        previousWarningMessage, previousWarningId));
+    warning('off', 'BLOPEX:lobpcg:IllConditioning');
+    warning('off', 'BLOPEX:lobpcg:GramNotPositiveDefinite');
+    failures = {};
+    for c = 1:size(cases, 1)
+        [className, n, blockSize, gap, maxIterations, shift] = cases{c, :};
+        operatorA = 1e8 * diag([1:blockSize, gap + (0:n - blockSize - 1)]);
+        initialVectors = sin((1:n)' * (1:blockSize) + shift);
+        vectors = lobpcg(feval(className, initialVectors), ...
+            feval(className, operatorA), 1e-30, maxIterations, C.quiet);
+        % The eigenvectors are the first blockSize coordinate vectors
+        vectorError = max(max(abs(vectors(blockSize + 1:end, :))));
+        if ~(vectorError <= 1e-3)
+            failures{end + 1} = sprintf('%s, shift %d: eigenvector error %.1e', ...
+                className, shift, vectorError); %#ok<AGROW>
+        end
+    end
+    assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));
+    clear cleanup
 end
 
 function test_memory_monitor
