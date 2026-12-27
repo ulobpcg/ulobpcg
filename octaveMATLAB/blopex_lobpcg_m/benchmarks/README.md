@@ -37,18 +37,21 @@ Each benchmark automatically puts [`../src/`](../src/README.md) (and this folder
     - In-place arithmetic: MATLAB computes `V = V - X*C` for a local `V` in the memory of `V`, with one temporary, `X*C`; Octave makes the result too.
     - In-place calls: MATLAB lets a function called as `[V, BV] = f(V, BV)`, whose inputs and outputs have the same names, work on the caller's arrays, so the reductions of $R$ and $P$ release each block once reduced, as in SciPy; Octave passes copies. Handing the blocks over in this form lowered MATLAB's peak in the reductions with $B$ by 3 blocks, and Octave's not at all.
     - `eig`: MATLAB's `eig` of a dense Hermitian matrix of size $m = 3 k$ uses MKL's multithreaded solver, with about $12.8 m^2$ of workspace on 8 threads ( $3.2 m^2$ on one), and Octave's about $3 m^2$; MATLAB peaks much higher at a large $k$.
-    - Right division by a triangular factor, `V/U`, takes about 2.3 blocks of temporaries in MATLAB and 3.1 in Octave, whereas multiplying by a column-scaled inverse of `U` (`invert_cholesky`, `V*invU`) takes 1.0 and 2.1. Combining `V*invU` with an in-place Ritz update of $P$, $A P$, and $B P$ (overwriting $R$, $A R$, and $B R$ before adding $P c_P$) lowered both MATLAB and Octave peaks by about 1.0 block in normal runs and 0.5–0.9 blocks in reductions.
+    - Right division by a triangular factor, `V/U`, takes about 2.3 blocks of temporaries in MATLAB and 2.0 in Octave, whereas multiplying by a column-scaled inverse of `U` (`invert_cholesky`, `V*invU`) takes 1.0 in both.
+    - Ritz update of $P$ (and likewise of $A P$ and $B P$), with the coefficients `cR` and `cP`: `R = R*cR; R = R + P*cP` takes 1.0 block of temporaries in MATLAB, which adds in the memory of the product, and 2.0 in Octave, which holds the old `P`, the product and the sum. `R = R*cR; P = P*cP; P = P + R`, as in `lobpcg.m`, takes 1.0 in both, which lowered Octave's peak in normal runs by a block.
+    - Order: $P$ is $B$-orthonormalized before $A R$ is computed, so that $A R$ is not kept together with the temporaries of that. This lowered the peak where $P$ is reduced by 0.6–0.9 blocks in Octave, and by 0.6 in SciPy. MATLAB's peak stayed about the same, as its Ritz update, or its reduction of $R$, peaks as high.
+    - `V*invU`, this Ritz update and this order together lowered the peaks from those in the JSON baselines by 1.0 block in MATLAB and 2.0 in Octave in normal runs, and by 0.5–0.8 and 0.9–1.5 blocks in the reductions.
     - Octave computes `A'*A` of one array by a symmetric product (`syrk`) and `A'*B` of two arrays by `gemm`, which round differently. This is no memory difference, but it is why keeping only the active columns changed Octave's results without $B$ at rounding level, once some columns have converged, and left MATLAB's bitwise the same.
   - The peaks of `lobpcg.m` (December 2026), and of SciPy's `lobpcg` in 1.18.1 and in [scipy#27345](https://github.com/scipy/scipy/pull/27345) (`--scipy-lobpcg`), in blocks of $n \times k$, on an 8-core machine with the default threads:
 
     | Scenario | MATLAB | GNU Octave | SciPy 1.18.1 | SciPy scipy#27345 |
     | --- | --- | --- | --- | --- |
-    | `normalB` | 10.61 | 11.13 | 19.56 | 10.55 |
-    | `normal` | 7.46 | 8.12 | 14.55 | 7.54 |
-    | `reductionB` | 10.10 | 12.26 | 16.56 | 11.05 |
-    | `reductionYB` | 10.62 | 13.88 | 16.81 | 11.55 |
-    | `reduction` | 7.09 | 8.75 | 5.54 | 8.17 |
-    | `largeB` | 35.88 | 19.63 | 26.31 | 16.45 |
+    | `normalB` | 10.61 | 10.13 | 19.56 | 10.55 |
+    | `normal` | 7.46 | 7.12 | 14.55 | 7.54 |
+    | `reductionB` | 10.10 | 11.63 | 16.56 | 10.42 |
+    | `reductionYB` | 10.62 | 13.01 | 16.81 | 10.92 |
+    | `reduction` | 6.98 | 7.87 | 5.54 | 7.54 |
+    | `largeB` | 35.89 | 19.64 | 26.31 | 16.45 |
 
     SciPy 1.18.1 stops in `reduction` at the first residuals that are not of full rank ([scipy#27325](https://github.com/scipy/scipy/issues/27325)), before its peak.
 

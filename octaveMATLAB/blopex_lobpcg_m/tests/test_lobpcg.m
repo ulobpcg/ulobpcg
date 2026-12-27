@@ -80,6 +80,7 @@ function test_lobpcg
         run_case('goes on with rank-deficient residuals', @test_rank_deficient_residual), ...
         run_case('recomputes A*X for nearly dependent residuals in single', @test_residual_refresh_single), ...
         run_case('goes on when the 1-D Laplacian runs out of space', @test_laplacian_coordinate_start), ...
+        run_case('goes on out of space with sparse initial vectors', @test_sparse_coordinate_start), ...
         run_case('goes on when a perturbed projector runs out of space', @test_perturbed_projector), ...
         run_case('goes on out of space with constraints', @test_perturbed_projector_constraints), ...
         run_case('uses explicit Gram matrices near convergence', @test_explicit_gram_path), ...
@@ -788,6 +789,38 @@ function test_laplacian_coordinate_start
             failures{end + 1} = sprintf(['k = %d: failureFlag %d, ', ...
                 'relative eigenvalue error %.1e, last warning ''%s'''], ...
                 blockSize, failureFlag, valueError, warningId); %#ok<AGROW>
+        end
+    end
+    assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));
+end
+
+function test_sparse_coordinate_start
+    % As test_laplacian_coordinate_start, with sparse initial vectors and
+    % sparse matrices, with and without B. The residuals and their Gram
+    % matrices are then sparse too, and MATLAB's eig gives no eigenvectors
+    % of a sparse matrix: until December 2026, the reduction of the
+    % residuals stopped with an error there, though not in GNU Octave.
+    n = 100;
+    operatorA = spdiags(ones(n, 1) * [-1, 2, -1], -1:1, n, n);
+    matricesB = {[], 2 * speye(n)};
+    failures = {};
+    for blockSize = 2:4
+        for b = 1:2
+            exactValues = (2 - 2 * cos(pi * (1:blockSize)' / (n + 1))) / b;
+            try
+                [~, values, failureFlag] = lobpcg( ...
+                    sparse(eye(n, blockSize)), operatorA, matricesB{b}, ...
+                    1e-6, 1000, C.quiet);
+                valueError = max(abs(values - exactValues) ./ exactValues);
+                if failureFlag ~= 0 || ~(valueError <= 1e-6)
+                    failures{end + 1} = sprintf(['k = %d, B = %d*I: ', ...
+                        'failureFlag %d, relative eigenvalue error %.1e'], ...
+                        blockSize, b, failureFlag, valueError); %#ok<AGROW>
+                end
+            catch exception
+                failures{end + 1} = sprintf('k = %d, B = %d*I: %s', ...
+                    blockSize, b, exception.message); %#ok<AGROW>
+            end
         end
     end
     assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));

@@ -5,14 +5,14 @@
     "n": 2000000,
     "blockSize": 8,
     "maxIterations": 4,
-    "peakBlocks": 12.13,
+    "peakBlocks": 10.13,
     "setupAboveLiveBlocks": 3.3,
     "runtime": "Octave_10.2.0",
     "threads": "16",
     "measurement": "Windows private bytes and peak pagefile usage",
-    "timestamp": "2026-12-24T12:44:23",
+    "timestamp": "2026-12-27T08:17:57",
     "referencePeakBlocks": 12.13,
-    "deltaPeakBlocks": 0.0
+    "deltaPeakBlocks": -2.0
   },
   {
     "program": "octave",
@@ -20,14 +20,14 @@
     "n": 2000000,
     "blockSize": 8,
     "maxIterations": 4,
-    "peakBlocks": 9.12,
+    "peakBlocks": 7.12,
     "setupAboveLiveBlocks": 3.3,
     "runtime": "Octave_10.2.0",
     "threads": "16",
     "measurement": "Windows private bytes and peak pagefile usage",
-    "timestamp": "2026-12-24T12:44:38",
+    "timestamp": "2026-12-27T08:18:13",
     "referencePeakBlocks": 9.12,
-    "deltaPeakBlocks": 0.0
+    "deltaPeakBlocks": -2.0
   },
   {
     "program": "octave",
@@ -35,14 +35,14 @@
     "n": 2000000,
     "blockSize": 8,
     "maxIterations": 4,
-    "peakBlocks": 13.13,
+    "peakBlocks": 11.63,
     "setupAboveLiveBlocks": 3.3,
     "runtime": "Octave_10.2.0",
     "threads": "16",
     "measurement": "Windows private bytes and peak pagefile usage",
-    "timestamp": "2026-12-24T12:44:57",
+    "timestamp": "2026-12-27T08:18:38",
     "referencePeakBlocks": 13.13,
-    "deltaPeakBlocks": 0.0
+    "deltaPeakBlocks": -1.5
   },
   {
     "program": "octave",
@@ -50,14 +50,14 @@
     "n": 2000000,
     "blockSize": 8,
     "maxIterations": 4,
-    "peakBlocks": 13.88,
+    "peakBlocks": 13.01,
     "setupAboveLiveBlocks": 3.05,
     "runtime": "Octave_10.2.0",
     "threads": "16",
     "measurement": "Windows private bytes and peak pagefile usage",
-    "timestamp": "2026-12-24T12:45:25",
+    "timestamp": "2026-12-27T08:19:19",
     "referencePeakBlocks": 13.88,
-    "deltaPeakBlocks": 0.0
+    "deltaPeakBlocks": -0.87
   },
   {
     "program": "octave",
@@ -65,14 +65,14 @@
     "n": 2000000,
     "blockSize": 8,
     "maxIterations": 4,
-    "peakBlocks": 9.37,
+    "peakBlocks": 7.87,
     "setupAboveLiveBlocks": 3.3,
     "runtime": "Octave_10.2.0",
     "threads": "16",
     "measurement": "Windows private bytes and peak pagefile usage",
-    "timestamp": "2026-12-24T12:45:40",
+    "timestamp": "2026-12-27T08:19:42",
     "referencePeakBlocks": 9.37,
-    "deltaPeakBlocks": 0.0
+    "deltaPeakBlocks": -1.5
   },
   {
     "program": "octave",
@@ -80,13 +80,13 @@
     "n": 6000,
     "blockSize": 1000,
     "maxIterations": 3,
-    "peakBlocks": 19.61,
+    "peakBlocks": 19.64,
     "setupAboveLiveBlocks": 0.0,
     "runtime": "Octave_10.2.0",
     "threads": "16",
     "measurement": "Windows private bytes and peak pagefile usage",
-    "timestamp": "2026-12-24T12:47:11",
+    "timestamp": "2026-12-27T08:21:19",
     "referencePeakBlocks": 19.61,
-    "deltaPeakBlocks": 0.0
+    "deltaPeakBlocks": 0.03
   }
 ]

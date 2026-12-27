@@ -1226,40 +1226,6 @@ for iterationNumber=1:maxIterations+1
         memoryMonitor = memory_release(memoryMonitor, 'alphaR');
     end
     
-    %like operatorA*X, which may differ from X in class, e.g., if operatorA
-    %is single, or sparsity, e.g., if operatorA is full and X sparse; the
-    %class of A*R sets the switch to explicit Gram matrices, as in SciPy
-    if isnumeric(operatorA)
-        blockVectorAR = like_block(mygather(operatorA*blockVectorR), ...
-            blockVectorAX);
-    else
-        blockVectorAR = like_block(mygather(feval(operatorA,blockVectorR)), ...
-            blockVectorAX);
-    end
-    memoryMonitor = memory_track(memoryMonitor, 'blockVectorAR', blockVectorAR);
-    
-    condestGmean = mean(condestGhistory(max(1,iterationNumber-10-...
-        round(log(currentBlockSize))):iterationNumber));
-    
-    %  restart=1;
-    
-    % The Raileight-Ritz method for [blockVectorX blockVectorR blockVectorP]
-    if isa(blockVectorAR, 'single')    % single initial
-        myeps = 1; % play safe
-    elseif isa(blockVectorR, 'single') %single somethings else
-        myeps = eps(single(1));
-    else                               % double everything
-        myeps = eps;
-    end
-    % explicit Gram matrices near convergence, suggested by Garrett Moran,
-    % private; once explicit, always explicit, as in SciPy, since switching
-    % back would reintroduce the assumptions of the implicit Gram matrices.
-    % The residual norms are relative to the largest Ritz value in modulus
-    % if it exceeds 1, so that scaling operatorA up does not delay the switch
-    explicitGramFlag = explicitGramFlag || ~any(mygather(residualNorms) > ...
-        myeps^0.6*max(1, mygather(max(abs(lambda)))));
-    
-    activeRSize=size(blockVectorR,2); %fewer than active if R was reduced
     if iterationNumber == 1
         restart=1;
     else
@@ -1270,43 +1236,10 @@ for iterationNumber=1:maxIterations+1
         %not help: P comes from the residuals of the updated A*X
         restart=1;
     end
-    
-    % (A*X)'*R and below (B*X)'*R, not X'*(A*R) and X'*(B*R) (as in older
-    % SciPy; updated in gh-27325): the rows of X in the Gram matrices then
-    % use only the A*X and B*X updated in the loop, as in gramXAX and
-    % gramXAP. With the fresh A*R instead, iterations continued past
-    % convergence, where [X R P] is nearly dependent, gave spurious Ritz
-    % values (in the test test_non_invariant_forced_iteration_stability)
-    gramXAR=mygather(full(blockVectorAX'*blockVectorR));
-    gramRAR=mygather(full(blockVectorAR'*blockVectorR));
-    gramRAR=(gramRAR'+gramRAR)*0.5;
-    memoryMonitor = memory_track(memoryMonitor, 'gramXAR', gramXAR);
-    memoryMonitor = memory_track(memoryMonitor, 'gramRAR', gramRAR);
-    
-    if explicitGramFlag
-        gramXAX=mygather(full(blockVectorAX'*blockVectorX));
-        gramXAX=(gramXAX'+gramXAX)*0.5;
-        if isempty(operatorB)
-            gramXBX=mygather(full(blockVectorX'*blockVectorX));
-            gramRBR=mygather(full(blockVectorR'*...
-                blockVectorR));
-            gramXBR=mygather(full(blockVectorX'*blockVectorR));
-        else
-            gramXBX=mygather(full(blockVectorBX'*blockVectorX));
-            gramRBR=mygather(full(blockVectorBR'*...
-                blockVectorR));
-            gramXBR=mygather(full(blockVectorBX'*blockVectorR));
-        end
-        gramXBX=(gramXBX'+gramXBX)*0.5;
-        gramRBR=(gramRBR'+gramRBR)*0.5;
-        memoryMonitor = memory_track(memoryMonitor, 'gramXAX', gramXAX);
-        memoryMonitor = memory_track(memoryMonitor, 'gramXBX', gramXBX);
-        memoryMonitor = memory_track(memoryMonitor, 'gramRBR', gramRBR);
-        memoryMonitor = memory_track(memoryMonitor, 'gramXBR', gramXBR);
-        
-    end
-    
-    %Making active conjugate directions orthonormal, only if P is kept:
+
+    %Making active conjugate directions orthonormal, before A*R is computed,
+    %so that A*R is not alive together with the temporaries made here,
+    %gh-27362 (as in SciPy), and only if P is kept:
     %restart is already 1 on the first step and after A*X and B*X were
     %recomputed above, and P is then dropped, as in SciPy, with no work on
     %it. The Cholesky factorization of P'*B*P below only sets restart to 1,
@@ -1470,6 +1403,77 @@ for iterationNumber=1:maxIterations+1
     else
         activePSize = size(blockVectorP,2); %fewer than active if P was reduced
     end
+
+    %like operatorA*X, which may differ from X in class, e.g., if operatorA
+    %is single, or sparsity, e.g., if operatorA is full and X sparse; the
+    %class of A*R sets the switch to explicit Gram matrices, as in SciPy
+    if isnumeric(operatorA)
+        blockVectorAR = like_block(mygather(operatorA*blockVectorR), ...
+            blockVectorAX);
+    else
+        blockVectorAR = like_block(mygather(feval(operatorA,blockVectorR)), ...
+            blockVectorAX);
+    end
+    memoryMonitor = memory_track(memoryMonitor, 'blockVectorAR', blockVectorAR);
+    
+    condestGmean = mean(condestGhistory(max(1,iterationNumber-10-...
+        round(log(currentBlockSize))):iterationNumber));
+    
+    %  restart=1;
+    
+    % The Raileight-Ritz method for [blockVectorX blockVectorR blockVectorP]
+    if isa(blockVectorAR, 'single')    % single initial
+        myeps = 1; % play safe
+    elseif isa(blockVectorR, 'single') %single somethings else
+        myeps = eps(single(1));
+    else                               % double everything
+        myeps = eps;
+    end
+    % explicit Gram matrices near convergence, suggested by Garrett Moran,
+    % private; once explicit, always explicit, as in SciPy, since switching
+    % back would reintroduce the assumptions of the implicit Gram matrices.
+    % The residual norms are relative to the largest Ritz value in modulus
+    % if it exceeds 1, so that scaling operatorA up does not delay the switch
+    explicitGramFlag = explicitGramFlag || ~any(mygather(residualNorms) > ...
+        myeps^0.6*max(1, mygather(max(abs(lambda)))));
+    
+    activeRSize=size(blockVectorR,2); %fewer than active if R was reduced
+    
+    % (A*X)'*R and below (B*X)'*R, not X'*(A*R) and X'*(B*R) (as in older
+    % SciPy; updated in gh-27325): the rows of X in the Gram matrices then
+    % use only the A*X and B*X updated in the loop, as in gramXAX and
+    % gramXAP. With the fresh A*R instead, iterations continued past
+    % convergence, where [X R P] is nearly dependent, gave spurious Ritz
+    % values (in the test test_non_invariant_forced_iteration_stability)
+    gramXAR=mygather(full(blockVectorAX'*blockVectorR));
+    gramRAR=mygather(full(blockVectorAR'*blockVectorR));
+    gramRAR=(gramRAR'+gramRAR)*0.5;
+    memoryMonitor = memory_track(memoryMonitor, 'gramXAR', gramXAR);
+    memoryMonitor = memory_track(memoryMonitor, 'gramRAR', gramRAR);
+    
+    if explicitGramFlag
+        gramXAX=mygather(full(blockVectorAX'*blockVectorX));
+        gramXAX=(gramXAX'+gramXAX)*0.5;
+        if isempty(operatorB)
+            gramXBX=mygather(full(blockVectorX'*blockVectorX));
+            gramRBR=mygather(full(blockVectorR'*...
+                blockVectorR));
+            gramXBR=mygather(full(blockVectorX'*blockVectorR));
+        else
+            gramXBX=mygather(full(blockVectorBX'*blockVectorX));
+            gramRBR=mygather(full(blockVectorBR'*...
+                blockVectorR));
+            gramXBR=mygather(full(blockVectorBX'*blockVectorR));
+        end
+        gramXBX=(gramXBX'+gramXBX)*0.5;
+        gramRBR=(gramRBR'+gramRBR)*0.5;
+        memoryMonitor = memory_track(memoryMonitor, 'gramXAX', gramXAX);
+        memoryMonitor = memory_track(memoryMonitor, 'gramXBX', gramXBX);
+        memoryMonitor = memory_track(memoryMonitor, 'gramRBR', gramRBR);
+        memoryMonitor = memory_track(memoryMonitor, 'gramXBR', gramXBR);
+        
+    end
+    
     
     for cond_try=1:2           %cond_try == 2 when restart
         
@@ -1685,24 +1689,26 @@ for iterationNumber=1:maxIterations+1
     coordR = coordX(blockSize+1:blockSize+activeRSize,:);
     if ~restart
         coordP = coordX(blockSize+activeRSize+1:blockSize+activeRSize+activePSize,:);
-        %Overwrite R (then A*R, B*R) with its part before multiplying P, so
-        %the old R is freed first and MATLAB adds P*coordP in place, gh-27362
+        %Overwrite R and P (then A*R and A*P, B*R and B*P) with their parts
+        %before adding these: the old blocks are then freed first, whereas
+        %in R + P*coordP GNU Octave holds the old P, the product and the
+        %sum, one block more; MATLAB adds in place either way, gh-27362
         blockVectorR = blockVectorR*coordR;
-        blockVectorR = blockVectorR + blockVectorP*coordP;
-        blockVectorP = blockVectorR;
+        blockVectorP = blockVectorP*coordP;
+        blockVectorP = blockVectorP + blockVectorR;
         blockVectorR = [];
         memoryMonitor = memory_track(memoryMonitor, 'blockVectorP', blockVectorP);
         memoryMonitor = memory_release(memoryMonitor, 'blockVectorR');
         blockVectorAR = blockVectorAR*coordR;
-        blockVectorAR = blockVectorAR + blockVectorAP*coordP;
-        blockVectorAP = blockVectorAR;
+        blockVectorAP = blockVectorAP*coordP;
+        blockVectorAP = blockVectorAP + blockVectorAR;
         blockVectorAR = [];
         memoryMonitor = memory_track(memoryMonitor, 'blockVectorAP', blockVectorAP);
         memoryMonitor = memory_release(memoryMonitor, 'blockVectorAR');
         if ~isempty(operatorB)
             blockVectorBR = blockVectorBR*coordR;
-            blockVectorBR = blockVectorBR + blockVectorBP*coordP;
-            blockVectorBP = blockVectorBR;
+            blockVectorBP = blockVectorBP*coordP;
+            blockVectorBP = blockVectorBP + blockVectorBR;
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorBP', blockVectorBP);
         end
         blockVectorBR = [];
@@ -2055,7 +2061,9 @@ function [V, BV, AV, monitor] = b_orthonormalize_reduce(gram, V, BV, AV, ...
 hasB = ~isempty(BV);
 e = eps(class(gram));
 for attempt = 1:2
-    gram = (gram + gram')*0.5;
+    %full, as the Gram matrix of a sparse V is sparse, and MATLAB's eig
+    %gives no eigenvectors of a sparse matrix
+    gram = full(gram + gram')*0.5;
     monitor = memory_track(monitor, 'reduction gram', gram);
     d = real(diag(gram));
     %positive B-norms only: a negative diagonal entry, from an indefinite
