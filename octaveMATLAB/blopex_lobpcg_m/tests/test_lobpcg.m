@@ -118,6 +118,7 @@ function test_lobpcg
         run_case('converges with nearly dependent constraints', @test_ill_conditioned_constraints), ...
         run_case('reports operator outputs of a wrong size', @test_operator_output_size), ...
         run_case('reports the memory of its blocks with verbosityLevel 2', @test_memory_monitor), ...
+        run_case('releases A*Y before the postprocessing', @test_memory_monitor_constraints), ...
         run_case('releases P and its Gram blocks in steps without P', @test_memory_monitor_restarts)];
     
     passed = sum([results.passed]);
@@ -995,6 +996,59 @@ function test_memory_monitor
             'operators{:}, 1e-8, 8, 1);']);
         assert(isempty(strfind(output, 'lobpcg memory')), ...
             'verbosityLevel 1 reported memory.');
+    end
+    clear visibilityCleanup figureCleanup
+end
+
+function test_memory_monitor_constraints
+    % As test_memory_monitor_constraints in SciPy, on the same problems,
+    % gh-27362: A*Y, used only in the iterations, is released before the
+    % postprocessing, and only blockVectorX is referenced at return. With a
+    % preconditioner T, so are T*Q_C and Q_C'*T*Q_C, which SciPy does not
+    % have. From an invariant subspace, P is reduced, which needs A*Y in
+    % SciPy.
+    n = 100;
+    blockSize = 4;
+    d = 7;
+    operatorA = spdiags([1:d, 101:100 + n - d]', 0, n, n);
+    operatorB = 2 * speye(n);
+    operatorT = @(vectors) operatorA \ vectors;
+    constraints = [zeros(n - 2, 2); eye(2)];
+    initialVectors = [sin((1:d)' * (1:blockSize) + 3); zeros(n - d, blockSize)];
+    existingFigures = findall(0, 'Type', 'figure');
+    previousFigureVisibility = get(0, 'DefaultFigureVisible');
+    set(0, 'DefaultFigureVisible', 'off');
+    figureCleanup = onCleanup(@() close_new_figures(existingFigures));
+    visibilityCleanup = onCleanup(@() ...
+        set(0, 'DefaultFigureVisible', previousFigureVisibility));
+    operatorSets = {{operatorA}, {operatorA, operatorB}, ...
+        {operatorA, [], operatorT}, {operatorA, operatorB, operatorT}};
+    vectors = []; values = []; %#ok<NASGU> evalc assigns them; nested function
+    for c = 1:numel(operatorSets)
+        operators = operatorSets{c};
+        names = {'blockVectorAY'};
+        if numel(operators) == 3
+            names = [names, {'blockVectorTQC', 'gramYT'}]; %#ok<AGROW>
+        end
+        output = evalc(['[vectors, values] = lobpcg(initialVectors, ', ...
+            'operators{:}, constraints, 0, 8, 2);']);
+        close_new_figures(existingFigures);
+        for name = names
+            released = regexp(output, ['lobpcg memory, [^:\n]*: - ', ...
+                name{1}, ' '], 'match');
+            assert(~isempty(released) && ...
+                isempty(strfind([released{:}], 'postprocessing')), ...
+                'Set %d: %s was not released before the postprocessing.', ...
+                c, name{1});
+        end
+        lines = regexp(output, 'lobpcg memory[^\n]*', 'match');
+        assert(~isempty(regexp(lines{end}, ...
+            'still referenced at return: blockVectorX$', 'once')), ...
+            'Set %d: only blockVectorX should be referenced at return.', c);
+        made = numel(regexp(output, 'lobpcg memory, [^:]*: \+ ', 'match'));
+        released = numel(regexp(output, 'lobpcg memory, [^:]*: - ', 'match'));
+        assert(made == released + 1, ...
+            'Set %d: reported %d blocks made and %d released.', c, made, released);
     end
     clear visibilityCleanup figureCleanup
 end

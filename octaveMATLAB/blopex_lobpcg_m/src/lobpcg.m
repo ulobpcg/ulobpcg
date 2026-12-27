@@ -1816,9 +1816,11 @@ end
 %Release what only the iterations use, gh-27362
 clear blockVectorR blockVectorAR blockVectorBR blockVectorP blockVectorAP
 clear blockVectorBP gramRBR cholRBR gramA cholGramB coordX
+clear blockVectorAY blockVectorTQC gramYT
 memoryMonitor = memory_release(memoryMonitor, 'blockVectorR', 'blockVectorAR', ...
     'blockVectorBR', 'blockVectorP', 'blockVectorAP', 'blockVectorBP', ...
-    'gramRBR', 'cholRBR', 'gramA', 'cholGramB', 'coordX');
+    'gramRBR', 'cholRBR', 'gramA', 'cholGramB', 'coordX', ...
+    'blockVectorAY', 'blockVectorTQC', 'gramYT');
 if ~isempty(memoryMonitor)
     memoryMonitor.stage = 'postprocessing';
 end
@@ -1996,11 +1998,9 @@ if verbosityLevel == 2
     drawnow;
 end
 %Only blockVectorX is returned, gh-27362
-clear blockVectorR blockVectorAX blockVectorBX blockVectorQC blockVectorY
-clear blockVectorAY blockVectorTQC gramYT coordBY
+clear blockVectorR blockVectorAX blockVectorBX blockVectorQC blockVectorY coordBY
 memoryMonitor = memory_release(memoryMonitor, 'blockVectorR', 'blockVectorAX', ...
-    'blockVectorBX', 'blockVectorQC', 'blockVectorY', 'blockVectorAY', ...
-    'blockVectorTQC', 'gramYT', 'coordBY');
+    'blockVectorBX', 'blockVectorQC', 'blockVectorY', 'coordBY');
 memory_close(memoryMonitor);
 varargout(1)={failureFlag};
 varargout(2)={lambdaHistory(1:blockSize,1:iterationNumber+1)};
