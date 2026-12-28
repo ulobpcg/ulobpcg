@@ -84,6 +84,7 @@ function test_lobpcg
         run_case('goes on when a perturbed projector runs out of space', @test_perturbed_projector), ...
         run_case('goes on out of space with constraints', @test_perturbed_projector_constraints), ...
         run_case('keeps the eigenvectors past convergence for a large norm', @test_large_norm_past_convergence), ...
+        run_case('iterates converged vectors again if their residuals grow', @test_converged_vectors_iterate_again), ...
         run_case('uses explicit Gram matrices near convergence', @test_explicit_gram_path), ...
         run_case('returns histories and produces diagnostics', @test_histories_and_diagnostics), ...
         run_case('reports sparse-constraint mismatch', @test_sparsity_warning), ...
@@ -952,6 +953,33 @@ function test_large_norm_past_convergence
     end
     assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));
     clear cleanup
+end
+
+function test_converged_vectors_iterate_again
+    % As test_converged_vectors_iterate_again in SciPy, gh-27325: the
+    % residual norms must meet the tolerance for double eigenvalues. The
+    % Rayleigh-Ritz method rotates the two vectors in an eigenspace
+    % arbitrarily, so that a converged one can change places with one still
+    % iterated, and must iterate again.
+    n = 100;
+    blockSize = 2;
+    tolerance = 5e-11;
+    eigenvalues = kron((1:n / 2)', ones(2, 1));
+    failures = {};
+    for shift = 1:10
+        initialVectors = sin((1:n)' * (1:blockSize) + shift);
+        [vectors, values] = lobpcg(initialVectors, diag(eigenvalues), ...
+            tolerance, 400, C.quiet);
+        % The last Rayleigh-Ritz step also rotates the two vectors
+        residuals = bsxfun(@times, eigenvalues, vectors) - ...
+            bsxfun(@times, vectors, values(:)');
+        residualNorm = max(sqrt(sum(residuals.^2, 1)));
+        if ~(residualNorm < 2 * tolerance)
+            failures{end + 1} = sprintf(['shift %d: largest residual norm ', ...
+                '%.1e'], shift, residualNorm); %#ok<AGROW>
+        end
+    end
+    assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));
 end
 
 function test_memory_monitor

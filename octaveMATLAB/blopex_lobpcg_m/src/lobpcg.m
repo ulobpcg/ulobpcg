@@ -1015,10 +1015,13 @@ for iterationNumber=1:maxIterations+1
         residualNormsHistory(1:blockSize,iterationNumber) = ...
             mygather(residualNorms);
     
-        %index antifreeze, also with the residual norms recomputed in pass 2
-        activeMask = full(residualNorms > residualTolerance) & activeMask;
-        %activeMask = full(residualNorms > residualTolerance);
-        %above allows vectors back into active, which causes problems with frosen Ps
+        %index antifreeze, also with the residual norms recomputed in pass 2.
+        %A converged vector iterates again if its residual norm exceeds the
+        %tolerance, as in the C code: the Rayleigh-Ritz method rotates the
+        %vectors in the eigenspace of a multiple eigenvalue arbitrarily, so
+        %that a converged one can change places with one still iterated, scipy
+        %gh-27325. Every step updates P of all vectors, so none is outdated.
+        activeMask = full(residualNorms > residualTolerance);
         %activeMask = full(residualNorms > 0);      %iterate all, ignore freeze
         
         currentBlockSize = mygather(sum(activeMask));
