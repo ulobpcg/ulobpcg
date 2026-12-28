@@ -37,6 +37,6 @@ cpp/
 
 ## Comparative Assessment & Adoption Roadmap for `uLOBPCG`
 
-1. **Adopt Anasazi's pluggable `OrthoManager` and $0.1\tau$ locking margin**: Abstract orthogonalization behind C++ concepts/policies (`SinglePassCholeskyQR`, `ShiftedCholeskyQR2`, `DGKS`, `SVQBDrop`) while keeping rank-deficiency recovery enabled even when full orthogonalization is active.
+1. **Adopt Anasazi's pluggable `OrthoManager`**: Abstract orthogonalization behind C++ concepts/policies (`SinglePassCholeskyQR`, `ShiftedCholeskyQR2`, `DGKS`, `SVQBDrop`) while keeping rank-deficiency recovery enabled even when full orthogonalization is active. Its $0.1\tau$ locking margin is for hard locking only (see [`trilinos_anasazi/`](trilinos_anasazi/README.md)).
 2. **Adopt Kokkos mixed-precision & refresh controls (generalized)**: Support optional `FP32xFP32->FP64` Gram accumulation, $P$-preserving condition-triggered operator refreshes, and `bfloat16` preconditioners—extended to $B \succ 0$, complex Hermitian pencils, $W \perp_B X$, steepest-descent restarts, non-invariant $Y$, and final exact RR.
 3. **Adopt MFEM's matrix-free GPU-memory-aware wrapper design** and Duersch et al. (2018) NUMA row-chunked tall-skinny GEMMs.

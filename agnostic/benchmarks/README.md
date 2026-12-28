@@ -7,7 +7,7 @@ Mathematical problem definitions, reference-solution formulas, deterministic see
 1. **3-D Dirichlet Laplacians (Anisotropic $49 \times 50 \times 51$ & Isotropic $50 \times 50 \times 50$)**
    - 7-point stencil, $n = 124{,}950$ (distinct smallest modes) and $n = 125{,}000$ (eigenvalue multiplicities $1, 3, 3, 3, 1, 6, 2$ among the lowest $m = 19$ modes), exact closed-form trigonometric eigenvalues and eigenvectors, MIC(0) preconditioner vs. unpreconditioned.
    - **Attainable-accuracy mode ($\tau = 0$)**: $1{,}000$ unpreconditioned / $400$ MIC(0) forced iterations in `double` and `single`, measuring matched-iterate recursive vs. exact true residuals at the same iterate $i_{\min}$ as well as final postprocessed residuals.
-   - **Performance mode ($\tau = 10^{-8}$)**: 3+ in-session repeats reporting `median [min, max]` wall time, convergence flag, and gated speedup (exposing soft-locking drift via truthful `failureFlag = 1` on $50^3$).
+   - **Performance mode ($\tau = 10^{-8}$)**: 3+ in-session repeats reporting `median [min, max]` wall time, convergence flag, and gated speedup (`lobpcg.m` Rev. 4.19 truthfully returns `failureFlag = 1` on $50^3$: the Rayleigh--Ritz method rotates the columns of a multiple eigenvalue, so the residual norm of a locked one can exceed $\tau$ again).
    - **Subspace error metric**: One-sided RMS Frobenius leakage
      $$e_{\mathrm{sub}}(X, Q_{\mathrm{ref}}) := m^{-1/2}\|X - Q_{\mathrm{ref}}(Q_{\mathrm{ref}}^* X)\|_F,$$
      where $Q_{\mathrm{ref}} \in \mathbb{R}^{n \times d_{\mathrm{ref}}}$ spans all exact modes with $\lambda \le \lambda_m + 100\,\varepsilon_{\mathrm{mach,d}}\max(1, |\lambda_m|)$ (specifically $d_{\mathrm{ref}} = 20$ on $50^3$ for $m = 19$).

@@ -10,5 +10,5 @@ Deterministic unit, numerical-stability, and input-format consistency test suite
 ## Planned `uLOBPCG` Test Additions
 
 - Rank-revealing fallback tests ($m \ge 100$, $\kappa_2(B) \ge 10^6$).
-- Tighter soft-locking margin ($0.1\tau$) regression tests on degenerate $50^3$ 3-D Laplacians.
+- Soft-locking regression tests on degenerate $50^3$ 3-D Laplacians: a column of a multiple eigenvalue iterates again once its residual norm exceeds $\tau$, as in `test_converged_vectors_iterate_again`.
 - Condition-triggered operator-refresh parity tests preserving $P_{\mathcal{I}}$.

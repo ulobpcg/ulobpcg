@@ -38,7 +38,8 @@
 
 ## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
 
-- **Adopt in both Python and Octave/MATLAB prototypes**: Adopt Anasazi's **tighter locking tolerance (`0.1 * tol`) + locking quorum** (mitigating post-locking drift on degenerate clusters) and its **pluggable orthogonalization policy interface** (defaulting to low-cost 1-pass $B$-CholeskyQR + $W \perp_B X$, escalating on demand to HL full orthogonalization / SVQB / shifted CholeskyQR2).
+- **Adopt in both Python and Octave/MATLAB prototypes**: Adopt Anasazi's **pluggable orthogonalization policy interface** (defaulting to low-cost 1-pass $B$-CholeskyQR + $W \perp_B X$, escalating on demand to HL full orthogonalization / SVQB / shifted CholeskyQR2).
+- **Adopt with hard locking only**: The **tighter locking tolerance (`0.1 * tol`) + locking quorum**. With soft locking, locked columns stay in the Rayleigh--Ritz step, which can rotate a locked column of a multiple eigenvalue with one still iterated, whatever the margin; iterate a column again once its residual norm exceeds `tol` instead (see [`lobpcg.m`](../../octaveMATLAB/blopex_lobpcg_m/README.md)).
 - **Do not adopt**: Disabling drop-$P$ failure recovery under full orthogonalization, throwing unrecovered exceptions on `POTRF` failure, or omitting final exact Rayleigh--Ritz.
 
 ## References & PDFs

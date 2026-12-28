@@ -25,7 +25,7 @@
 
 ### Architectural and Numerical Improvements
 - **Consistent off-diagonal Gram assembly**: Replace `X.T.conj() @ AW` ([L834](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L834)) with `AX.T.conj() @ W` and `W.T.conj() @ AP` with `AW.T.conj() @ P` to eliminate the mixed-drift spurious-Ritz mechanism (Proposition A.2 of *Toward Efficient and Stable LOBPCG*).
-- **Fix `complex64` & eigenvalue-scaled explicit-Gram switch**: Trigger `myeps = 1` for both `np.float32` and `np.complex64`, and scale the threshold by `max(1, max(abs(_lambda)))` ([L815–L824](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L815-L824)).
+- **Fix `complex64` & eigenvalue-scaled explicit-Gram switch**: Trigger `myeps = 1` for both `np.float32` and `np.complex64`, and replace the unscaled threshold by the scaling-invariant rule of [`lobpcg.m`](../../octaveMATLAB/blopex_lobpcg_m/README.md) (in `scipy#27345`, not yet merged; [L815–L824](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L815-L824)).
 - **Make `forcedRestart` transient and add precision-scaled capped `condestG` monitoring** (`scipy#27266`, `scipy#27268`): Do not permanently disable $P_{\mathcal{I}}$ after a single `restartControl` refresh, and detect ill-conditioned `gramB` before `eigh` produces spurious `float32` Ritz values.
 - **Guard `check_finite=False` and fix loop/mutation bugs**: Validate finiteness before LAPACK `eigh` (`scipy#27272`), fix `maxiter + 1` iteration count (`scipy#27269`), allow `tol = 0` (`scipy#27270`), and avoid in-place caller `X` mutation / `_b_orthonormalize` exception leaks (`scipy#27264`, `scipy#27271`, addressed in `scipy#27283`).
 - **On-demand rank-revealing fallback**: Trigger `svqbDrop` or shifted CholeskyQR2 + MGS if single-pass `_b_orthonormalize` fails at large $m$ or high $\kappa_2(B)$.
@@ -33,7 +33,8 @@
 ### Missing Functionality
 - **Unified non-$(A,B)$-invariant linear constraints $Y$** (`scipy#27265`) and constraint support inside the small-$n$ dense `eigh` fallback ([L532–L535](https://github.com/scipy/scipy/blob/769c3277/scipy/sparse/linalg/_eigen/lobpcg/lobpcg.py#L532-L535)).
 - **Explicit convergence status flag** (`converged` / `failureFlag` in return value rather than `UserWarning` only).
-- **Optional tighter locking (`0.1 * tol`), in-order locking with guard vectors, windowed block-size decoupling, and scale-invariant stopping**.
+- **Converged columns that iterate again** once their residual norm exceeds the tolerance, as the Rayleigh--Ritz method can cause for a multiple eigenvalue (in `scipy#27345`, not yet merged).
+- **Optional in-order locking with guard vectors, windowed block-size decoupling, and scale-invariant stopping**.
 - **Array API / GPU backend compatibility** and **stateful iterator / `precondprep!` hooks**.
 
 ## Recommendations for `uLOBPCG` (Python and Octave/MATLAB Prototypes)
