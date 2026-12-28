@@ -23,7 +23,9 @@ docs/paper/
 ├── README.md                             This file
 ├── experiments/
 │   ├── run_paper_benchmarks.m            Standalone MATLAB driver reproducing all Section 4 tables, matched-iterate traces, and SHA-256 digests
-│   └── paper_benchmark_results.json      Archived raw per-repeat timings, 401-point matched-iterate histories, FP32-solve checks, and source SHA-256 checksums
+│   ├── paper_benchmark_results.json      Archived raw per-repeat timings, 401-point matched-iterate histories, FP32-solve checks, and source SHA-256 checksums
+│   ├── trace_degenerate_cube.m           MATLAB script recording the residual norm of every column in the 50^3 runs of Section 4.2
+│   └── degenerate_cube_traces.json       Its archived results, also with two other locking rules and with the current lobpcg.m
 └── sections/
     ├── 01_introduction.tex               Section 1: Context, organization, and notation
     ├── 02_production_mechanisms.tex      Section 2: 2007 BLOPEX C baseline, 7 mechanisms, priority & novelty
@@ -45,6 +47,8 @@ All raw timings, matched-iterate residual histories, `dpbtrs`/`spbtrs` probes, a
 ```
 
 The driver runs `lobpcg.m` and the benchmarks of [`octaveMATLAB/blopex_lobpcg_m/`](../../octaveMATLAB/blopex_lobpcg_m/README.md). The archived results were made with the `lobpcg/blopex` revisions listed in Appendix B; to rerun with one of them, pass its `blopex_tools/matlab/lobpcg` folder as the third argument of `run_paper_benchmarks`, or set `BLOPEX_LOBPCG_DIR` to it.
+
+Section 4.2 also explains why the $50^3$ runs end with residual norms above $\tau$. The residual norms by column behind it are archived in [`experiments/degenerate_cube_traces.json`](experiments/degenerate_cube_traces.json) and can be regenerated with `trace_degenerate_cube('<folder>')` in the same way, where `<folder>` is `blopex_tools/matlab/lobpcg` of `lobpcg/blopex` at commit `f1c6afd` (Rev. 4.19).
 
 ## Building the PDF
 
