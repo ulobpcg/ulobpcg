@@ -84,6 +84,8 @@ function test_lobpcg
         run_case('goes on when a perturbed projector runs out of space', @test_perturbed_projector), ...
         run_case('goes on out of space with constraints', @test_perturbed_projector_constraints), ...
         run_case('keeps the eigenvectors past convergence for a large norm', @test_large_norm_past_convergence), ...
+        run_case('attains the same accuracy for a scaled matrix', @test_attainable_accuracy_of_scaled_matrix), ...
+        run_case('attains full accuracy from nearly dependent initial vectors', @test_nearly_dependent_initial_vectors), ...
         run_case('iterates converged vectors again if their residuals grow', @test_converged_vectors_iterate_again), ...
         run_case('uses explicit Gram matrices near convergence', @test_explicit_gram_path), ...
         run_case('returns histories and produces diagnostics', @test_histories_and_diagnostics), ...
@@ -955,6 +957,68 @@ function test_large_norm_past_convergence
     clear cleanup
 end
 
+function test_attainable_accuracy_of_scaled_matrix
+    % As test_attainable_accuracy_of_scaled_matrix in SciPy, gh-27325: the
+    % attainable accuracy must not depend on the scaling of operatorA, which
+    % requires that the switch to explicit Gram matrices does not. Before,
+    % the residual norms relative to that of operatorA stayed above 1e-14, up
+    % to 8e-9, for the scale 2^33 and 36 of the shifts 1:40 in MATLAB, 37 in
+    % GNU Octave.
+    n = 100;
+    blockSize = 3;
+    % A finite-difference matrix of the 1-D biharmonic operator, and its
+    % inverse as the preconditioner
+    e = ones(n, 1);
+    biharmonic = full(spdiags([-e, 2*e, -e], -1:1, n, n))^2;
+    failures = {};
+    for scale = [2^-33, 1, 2^33]
+        operatorA = scale * biharmonic;
+        preconditioner = inv(operatorA);
+        for shift = 1:3
+            initialVectors = sin((1:n)' * (1:blockSize) + shift);
+            [vectors, values] = lobpcg(initialVectors, operatorA, [], ...
+                @(x) preconditioner * x, 0, 40, C.quiet); %#ok<MINV>
+            residualNorm = norm(operatorA*vectors - vectors*diag(values)) / ...
+                norm(operatorA);
+            if ~(residualNorm <= 1e-14)
+                failures{end + 1} = sprintf( ...
+                    'scale %.0e, shift %d: relative residual norm %.1e', ...
+                    scale, shift, residualNorm); %#ok<AGROW>
+            end
+        end
+    end
+    assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));
+end
+
+function test_nearly_dependent_initial_vectors
+    % As test_nearly_dependent_initial_approximations in SciPy, gh-27325:
+    % nearly dependent initial vectors, which are not accurately
+    % orthonormalized, must not limit the attainable accuracy, as the Gram
+    % matrices become explicit. Before, the eigenvector errors stayed above
+    % 1e-13, up to 0.9, for 33 of the shifts 1:40 in MATLAB, 32 in GNU Octave.
+    n = 100;
+    blockSize = 4;
+    operatorA = diag(1:n);
+    preconditioner = diag(1 ./ (2:n + 1));
+    failures = {};
+    for shift = 1:3
+        initialVectors = sin((1:n)' * (1:blockSize) + shift);
+        initialVectors(:, 2:end) = bsxfun(@plus, initialVectors(:, 1), ...
+            1e-6 * initialVectors(:, 2:end));
+        [vectors, values] = lobpcg(initialVectors, operatorA, [], ...
+            @(x) preconditioner * x, 0, 60, C.quiet);
+        % The eigenvectors are the first blockSize coordinate vectors
+        vectorError = max(max(abs(vectors(blockSize + 1:end, :))));
+        valueError = max(abs(values(:)' ./ (1:blockSize) - 1));
+        if ~(vectorError <= 1e-13) || ~(valueError <= 1e-13)
+            failures{end + 1} = sprintf(['shift %d: eigenvector error ', ...
+                '%.1e, relative eigenvalue error %.1e'], shift, ...
+                vectorError, valueError); %#ok<AGROW>
+        end
+    end
+    assert(isempty(failures), '%s', strjoin(failures, sprintf('\n')));
+end
+
 function test_converged_vectors_iterate_again
     % As test_converged_vectors_iterate_again in SciPy, gh-27325: the
     % residual norms must meet the tolerance for double eigenvalues. The
@@ -1122,8 +1186,10 @@ function test_memory_monitor_restarts
     skew = 1e-4 * spdiags(ones(n, 1) * [-1, 1], [-1, 1], n, n);
     initialVectors = sin((1:n)' * (1:3) + 3);
     % The solver, the operators, and the restart message that it prints in
-    % each step with P
+    % each step with P; in the second case, the squares of the entries of
+    % P'*A*P underflow.
     cases = {@lobpcg, {operatorA + skew}, 'as A*P drifted'; ...
+        @lobpcg, {1e-160 * (operatorA + skew)}, 'as A*P drifted'; ...
         @lobpcg, {operatorA + skew, operatorB}, 'as A*P drifted'; ...
         @lobpcg, {operatorA, operatorB + skew}, 'as B*P drifted'; ...
         @lobpcg_restart_fault, {operatorA}, ...

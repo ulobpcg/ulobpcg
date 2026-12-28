@@ -758,6 +758,9 @@ else
     memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
     memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
 end
+%Whether X, R and P are (operatorB-)orthonormal to about sqrt(eps), as the
+%implicit Gram matrices take them, see factor_rcond, gh-27325
+accurate = factor_rcond(gramXBX) > eps(class(gramXBX))^(1/4);
 %gramXBX is not used anymore, gh-27362
 clear gramXBX
 memoryMonitor = memory_release(memoryMonitor, 'gramXBX');
@@ -854,14 +857,13 @@ activeMask = true(blockSize,1);
 %The main part of the method is the loop of the CG method: begin
 %The extra pass maxIterations+1 only computes the residuals of the last
 %iterate, for the convergence check and the histories, and then stops.
-%implicit Gram matrices until the residuals are small or X is not normalized
+%implicit Gram matrices until X has converged
 explicitGramFlag = false;
 %Whether A*X and B*X were just computed, not updated by the recurrence, and
 %whether their last recomputation for dependent residuals did not help,
 %gh-27325 (as in SciPy)
 axFresh = true;
 retryUseless = false;
-rankLost = false; %whether dependent residuals or P were reduced so far, gh-27325
 %The constraints for b_orthonormalize_reduce, empty if there are none: Q_C,
 %A*Q_C or A*Y, and with operatorB also Y and coordBY
 if ~hasConstraints
@@ -1117,9 +1119,14 @@ for iterationNumber=1:maxIterations+1
         memoryMonitor = memory_track(memoryMonitor, 'gramRBR', gramRBR);
         [cholRBR,cholFlag]=chol(gramRBR);
         memoryMonitor = memory_track(memoryMonitor, 'cholRBR', cholRBR);
-        if cholFlag == 0 && ill_conditioned_factor(cholRBR)
-            cholFlag = -1; %numerically dependent, gh-27325
+        if cholFlag == 0
+            rcondR = factor_rcond(cholRBR);
+            if ~(rcondR > eps(class(cholRBR))^(1/3))
+                cholFlag = -1; %numerically dependent, gh-27325
+            end
         end
+        accurate = accurate && cholFlag == 0 && ...
+            rcondR > eps(class(cholRBR))^(1/4);
         if  cholFlag == 0
             %Multiply by the inverse Cholesky factor, as in SciPy, rather
             %than dividing by cholRBR: V/U transposes V twice and peaks
@@ -1165,7 +1172,6 @@ for iterationNumber=1:maxIterations+1
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorBR', blockVectorBR);
         end
         memoryMonitor = memory_track(memoryMonitor, 'blockVectorR', blockVectorR);
-        rankLost = true;
         if ~isempty(blockVectorR)
             blockVectorR = like_block(blockVectorR, templateR);
             if ~isempty(operatorB)
@@ -1272,10 +1278,15 @@ for iterationNumber=1:maxIterations+1
             %gramPBP is kept for b_orthonormalize_reduce
             [cholPBP,cholFlag]=chol(gramPBP);
             memoryMonitor = memory_track(memoryMonitor, 'cholPBP', cholPBP);
-            if cholFlag == 0 && ill_conditioned_factor(cholPBP)
-                cholFlag = -1; %numerically dependent, gh-27325
+            if cholFlag == 0
+                rcondP = factor_rcond(cholPBP);
+                if ~(rcondP > eps(class(cholPBP))^(1/3))
+                    cholFlag = -1; %numerically dependent, gh-27325
+                end
             end
         end
+        accurate = accurate && ~skewedPBP && cholFlag == 0 && ...
+            rcondP > eps(class(cholPBP))^(1/4);
         if skewedPBP
             if verbosityLevel
                 fprintf(['Restart on step %i as B*P drifted from ',...
@@ -1330,7 +1341,6 @@ for iterationNumber=1:maxIterations+1
             end
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorP', blockVectorP);
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorAP', blockVectorAP);
-            rankLost = true;
             if isempty(blockVectorP)
                 %no warning by default, as for the other restarts and in
                 %SciPy, since lobpcg goes on without P in this step
@@ -1429,34 +1439,6 @@ for iterationNumber=1:maxIterations+1
     %  restart=1;
     
     % The Raileight-Ritz method for [blockVectorX blockVectorR blockVectorP]
-    if isa(blockVectorAR, 'single')    % single initial
-        myeps = 1; % play safe
-    elseif isa(blockVectorR, 'single') %single somethings else
-        myeps = eps(single(1));
-    else                               % double everything
-        myeps = eps;
-    end
-    % explicit Gram matrices near convergence, suggested by Garrett Moran,
-    % private; once explicit, always explicit, as in SciPy, since switching
-    % back would reintroduce the assumptions of the implicit Gram matrices.
-    % The residual norms are relative to the largest Ritz value in modulus
-    % if it exceeds 1, so that scaling operatorA up does not delay the switch
-    explicitGramFlag = explicitGramFlag || ~any(mygather(residualNorms) > ...
-        myeps^0.6*max(1, mygather(max(abs(lambda)))));
-    % The implicit Gram matrices take X as B-orthonormal and R as B-orthogonal
-    % to X. Nearly dependent residuals are not B-orthogonal to X, and
-    % iterations that go on after them can lose X, while the residual norms
-    % stay above the threshold if the norm of A is large. So once R or P was
-    % reduced, the Gram matrices also become explicit as soon as a column of
-    % X is not B-normalized, gh-27325 (as in SciPy)
-    if rankLost && ~explicitGramFlag
-        if isempty(operatorB)
-            explicitGramFlag = is_denormalized(blockVectorX, blockVectorX, mygather);
-        else
-            explicitGramFlag = is_denormalized(blockVectorX, blockVectorBX, mygather);
-        end
-    end
-    
     activeRSize=size(blockVectorR,2); %fewer than active if R was reduced
     
     % (A*X)'*R and below (B*X)'*R, not X'*(A*R) and X'*(B*R) (as in older
@@ -1471,7 +1453,66 @@ for iterationNumber=1:maxIterations+1
     memoryMonitor = memory_track(memoryMonitor, 'gramXAR', gramXAR);
     memoryMonitor = memory_track(memoryMonitor, 'gramRAR', gramRAR);
     
-    if explicitGramFlag
+    normPAP = 0;
+    if ~restart
+        %A*P is updated by the recurrence, never recomputed, so P'*(A*P)
+        %is Hermitian only while A*P stays consistent with operatorA
+        %times P. Past stagnation, P is rounding noise, the two terms of
+        %its update nearly cancel, and the error of A*P can grow in every
+        %step until the Rayleigh-Ritz step gives Ritz values below the
+        %exact ones: in forced iterations past convergence, 0 to 3 of
+        %100 runs returned a wrong eigenvalue, in MATLAB and Octave, in
+        %double and single, with and without operatorB. P is dropped, as
+        %for an ill-conditioned gramB, once P'*(A*P) is not Hermitian
+        %beyond sqrt(eps). P'*(A*P) is tested before the other Gram
+        %blocks of P are made, and released with the restart, gh-27362
+        gramPAP=mygather(full(blockVectorAP'*...
+            blockVectorP));
+        memoryMonitor = memory_track(memoryMonitor, 'gramPAP', gramPAP);
+        [skewed, normPAP] = is_skewed(gramPAP);
+        if skewed
+            if verbosityLevel
+                fprintf(['Restart on step %i as A*P drifted from ',...
+                    'operatorA times P \n'],iterationNumber);
+            end
+            clear gramPAP
+            memoryMonitor = memory_release(memoryMonitor, 'gramPAP');
+            restart=1;
+        end
+    end
+    
+    % Explicit Gram matrices near convergence, suggested by Garrett Moran,
+    % private; once explicit, always explicit, as in SciPy. The implicit Gram
+    % matrices take X'*(A*X) as diag(lambda), X as B-orthonormal, and R as
+    % B-orthogonal to X, so X stops improving once its residuals reach the
+    % errors of that. The residuals are measured by the rows of gramXAR, as
+    % the Rayleigh-Ritz method sees them, relative to the norms of lambda and
+    % gramPAP, which does not depend on the scaling of operatorA, operatorB
+    % and operatorT, unlike the residual norms. The Gram matrices become
+    % explicit once all active columns of X have converged to sqrt(eps), or
+    % one of them to eps^0.7: its residual is soon rounding noise, so that R
+    % is not B-orthogonal to X, and X would be lost while other columns still
+    % converge, gh-27325
+    if ~explicitGramFlag
+        scale = max(mygather(norm(lambda)), normPAP);
+        rowNorms = sqrt(sum(abs(gramXAR(activeMask,:)).^2, 2));
+        e = eps(class(gramXAR));
+        explicitGramFlag = ~(max(rowNorms) > e^0.5*scale && ...
+            min(rowNorms) > e^0.7*scale);
+        clear scale rowNorms e
+    end
+    % After an inaccurate (operatorB-)orthonormalization of X, R or P, the
+    % Gram matrices of the step are explicit: implicit ones would give X
+    % errors that later implicit ones never correct. In single, they are
+    % explicit in all steps, as the errors of implicit ones can reach
+    % sqrt(eps), so X could stop improving before the switch above. The first
+    % step is implicit, as in SciPy, and the next one then corrects X,
+    % gh-27325
+    explicitStep = explicitGramFlag || (iterationNumber > 1 && ...
+        (~accurate || isa(gramXAR, 'single')));
+    accurate = accurate || explicitStep; %the step also orthonormalizes X
+    
+    if explicitStep
         gramXAX=mygather(full(blockVectorAX'*blockVectorX));
         gramXAX=(gramXAX'+gramXAX)*0.5;
         if isempty(operatorB)
@@ -1498,30 +1539,6 @@ for iterationNumber=1:maxIterations+1
     for cond_try=1:2           %cond_try == 2 when restart
         
         if ~restart
-            %A*P is updated by the recurrence, never recomputed, so P'*(A*P)
-            %is Hermitian only while A*P stays consistent with operatorA
-            %times P. Past stagnation, P is rounding noise, the two terms of
-            %its update nearly cancel, and the error of A*P can grow in every
-            %step until the Rayleigh-Ritz step gives Ritz values below the
-            %exact ones: in forced iterations past convergence, 0 to 3 of
-            %100 runs returned a wrong eigenvalue, in MATLAB and Octave, in
-            %double and single, with and without operatorB. P is dropped, as
-            %for an ill-conditioned gramB, once P'*(A*P) is not Hermitian
-            %beyond sqrt(eps). P'*(A*P) is tested before the other Gram
-            %blocks of P are made, and released with the restart, gh-27362
-            gramPAP=mygather(full(blockVectorAP'*...
-                blockVectorP));
-            memoryMonitor = memory_track(memoryMonitor, 'gramPAP', gramPAP);
-            if is_skewed(gramPAP)
-                if verbosityLevel
-                    fprintf(['Restart on step %i as A*P drifted from ',...
-                        'operatorA times P \n'],iterationNumber);
-                end
-                clear gramPAP
-                memoryMonitor = memory_release(memoryMonitor, 'gramPAP');
-                restart=1;
-                continue
-            end
             gramXAP=mygather(full(blockVectorAX'*blockVectorP));
             gramRAP=mygather(full(blockVectorAR'*...
                 blockVectorP));
@@ -1530,7 +1547,7 @@ for iterationNumber=1:maxIterations+1
             gramPAP=(gramPAP'+gramPAP)*0.5;
             memoryMonitor = memory_track(memoryMonitor, 'gramPAP', gramPAP);
             
-            if explicitGramFlag
+            if explicitStep
                 gramA = [ gramXAX     gramXAR     gramXAP
                     gramXAR'    gramRAR     gramRAP
                     gramXAP'     gramRAP'    gramPAP ];
@@ -1557,7 +1574,7 @@ for iterationNumber=1:maxIterations+1
             memoryMonitor = memory_track(memoryMonitor, 'gramXBP', gramXBP);
             memoryMonitor = memory_track(memoryMonitor, 'gramRBP', gramRBP);
             
-            if explicitGramFlag
+            if explicitStep
                 if isempty(operatorB)
                     gramPBP=mygather(full(blockVectorP'*...
                         blockVectorP));
@@ -1594,7 +1611,7 @@ for iterationNumber=1:maxIterations+1
             clear gramA gramB cholGramB
             memoryMonitor = memory_release(memoryMonitor, 'blockVectorP', ...
                 'blockVectorAP', 'blockVectorBP', 'gramA', 'gramB', 'cholGramB');
-            if explicitGramFlag
+            if explicitStep
                 gramA = [ gramXAX   gramXAR
                     gramXAR'    gramRAR  ];
                 gramB = [ gramXBX  gramXBR
@@ -1672,7 +1689,10 @@ for iterationNumber=1:maxIterations+1
     
     %The blocks of gramA and gramB are not used anymore, gh-27362, nor gramB
     %itself after cond(gramB): Rayleigh-Ritz uses its factor cholGramB
-    clear gramXAX gramXAR gramRAR gramXBX gramXBR gramRBR gramB
+    clear gramXAR gramRAR gramB
+    if explicitStep %in MATLAB, to clear a name that is not a variable is slow
+        clear gramXAX gramXBX gramXBR gramRBR
+    end
     memoryMonitor = memory_release(memoryMonitor, 'gramXAX', 'gramXAR', ...
         'gramRAR', 'gramXBX', 'gramXBR', 'gramRBR', 'gramB');
     if cholFlagGramB ~= 0
@@ -2010,51 +2030,40 @@ varargout(2)={lambdaHistory(1:blockSize,1:iterationNumber+1)};
 varargout(3)={residualNormsHistory(1:blockSize,1:iterationNumber+1)};
 end
 
-function skewed = is_skewed(gram)
+function [skewed, normGram] = is_skewed(gram)
 %IS_SKEWED True if the Gram matrix gram of a Hermitian operator is not
-%Hermitian beyond sqrt(eps), relative to the norm of its Hermitian part,
-%both in the Frobenius norm. As norm(gram+gram','fro')^2 equals
+%Hermitian beyond sqrt(eps), relative to the norm of its Hermitian part;
+%also returns the norm of gram; both in the Frobenius norm, which does not
+%overflow or underflow, unlike its square, gh-27325. As
+%norm(gram+gram','fro')^2 equals
 %4*norm(gram,'fro')^2-norm(gram-gram','fro')^2, this needs only one
 %temporary and two norms, the cheapest test in MATLAB and Octave.
-skew = gram - gram';
 e = eps(class(gram));
-skewed = norm(skew,'fro')^2*(1+e) > 4*e*norm(gram,'fro')^2;
+normGram = norm(gram,'fro');
+skewed = norm(gram-gram','fro')*sqrt(1+e) > 2*sqrt(e)*normGram;
 end
 
-function flag = is_denormalized(X, BX, mygather)
-%IS_DENORMALIZED True if the squared B-norm of a column of X is not 1 up to
-%sqrt(eps), gh-27325 (SciPy's _is_denormalized), one column at a time,
-%without temporaries of the size of X.
-defect = 0;
-for j = 1:size(X,2)
-    defect = max(defect, abs(double(real(mygather(full(BX(:,j)'*X(:,j))))) - 1));
-end
-flag = defect > sqrt(eps(class(mygather(full(X(1,1))))));
-end
-
-function flag = ill_conditioned_factor(cholFactor)
-%ILL_CONDITIONED_FACTOR True if the Cholesky factor of a Gram matrix is too
-%ill-conditioned to orthonormalize its columns, gh-27325 (SciPy's
-%_ill_conditioned_factor). Cholesky can pass on a numerically singular Gram
-%matrix, and the triangular solve then turns rounding errors into new
-%directions, as when the iterations run out of space. The
-%orthonormalization by the factor is invariant to the scaling of the
-%columns, so the factor is tested with its columns scaled to unit norm, as
-%the factor of the Gram matrix with unit diagonal: true if its reciprocal
-%1-norm condition number by rcond is at most eps^(1/3), i.e., about
-%eps^(-2/3) for the scaled Gram matrix, where the orthonormalization by the
-%factor loses about eps^(1/3) of orthogonality. rcond factors the matrix
-%again, O(m^3) for m columns, still little next to eig in rayleigh_ritz;
-%normest1 would change the random number stream, and the second output of
-%linsolve is no condition estimate.
+function r = factor_rcond(cholFactor)
+%FACTOR_RCOND Reciprocal 1-norm condition number by rcond of the Cholesky
+%factor of a Gram matrix with its columns scaled to unit norm, i.e., of the
+%factor of the Gram matrix with unit diagonal; 0 if it cannot be computed,
+%gh-27325 (SciPy's _factor_rcond). The orthonormalization of a block by the
+%factor is invariant to the scaling of its columns, and loses about eps/r^2
+%of orthogonality. At r <= eps^(1/4), that is sqrt(eps) or more, too much
+%for the implicit Gram matrices. At r <= eps^(1/3), that is eps^(1/3) or
+%more, and the columns count as numerically dependent: Cholesky can pass on
+%a numerically singular Gram matrix, and the triangular solve then turns
+%rounding errors into new directions, as when the iterations run out of
+%space. rcond factors the matrix again, O(m^3) for m columns, still little
+%next to eig in rayleigh_ritz; normest1 would change the random number
+%stream, and the second output of linsolve is no condition estimate.
 cholFactor = full(cholFactor);
 d = sqrt(sum(abs(cholFactor).^2, 1));
 if ~all(isfinite(d)) || any(d == 0)
-    flag = true;
-    return
+    r = 0;
+else
+    r = rcond(bsxfun(@rdivide, cholFactor, d));
 end
-flag = ~(rcond(bsxfun(@rdivide, cholFactor, d)) > ...
-    eps(class(cholFactor))^(1/3));
 end
 
 function invU = invert_cholesky(U)
@@ -2187,7 +2196,7 @@ for attempt = 1:2
     end
     [U, cholFlag] = chol((gram + gram')*0.5);
     monitor = memory_track(monitor, 'reduction U', U);
-    if cholFlag == 0 && ~ill_conditioned_factor(U)
+    if cholFlag == 0 && factor_rcond(U) > eps(class(U))^(1/3)
         U = invert_cholesky(U);
         V = V*U;
         if hasB
