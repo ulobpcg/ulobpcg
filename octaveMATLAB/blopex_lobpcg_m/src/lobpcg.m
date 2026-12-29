@@ -1363,7 +1363,10 @@ for iterationNumber=1:maxIterations+1
                 end
             end
         end
-        clear gramPBP cholPBP
+        clear gramPBP
+        if ~skewedPBP
+            clear cholPBP
+        end
         memoryMonitor = memory_release(memoryMonitor, 'gramPBP', 'cholPBP');
         if hasConstraints && ~restart
             for projPass = 1:2
@@ -1477,6 +1480,7 @@ for iterationNumber=1:maxIterations+1
             end
             clear gramPAP
             memoryMonitor = memory_release(memoryMonitor, 'gramPAP');
+            normPAP = 0;
             restart=1;
         end
     end
@@ -1608,7 +1612,9 @@ for iterationNumber=1:maxIterations+1
             %matrices of a failed step with P, before the step without P,
             %as in SciPy, also when the step started without P, gh-27362
             blockVectorP = []; blockVectorAP = []; blockVectorBP = [];
-            clear gramA gramB cholGramB
+            if cond_try == 2
+                clear gramA gramB cholGramB
+            end
             memoryMonitor = memory_release(memoryMonitor, 'blockVectorP', ...
                 'blockVectorAP', 'blockVectorBP', 'gramA', 'gramB', 'cholGramB');
             if explicitStep
@@ -1647,6 +1653,7 @@ for iterationNumber=1:maxIterations+1
             [cholGramB, cholFlagGramB] = chol(gramB);
             memoryMonitor = memory_track(memoryMonitor, 'cholGramB', cholGramB);
         else
+            cholGramB = [];
             cholFlagGramB = 1;
         end
         if cholFlagGramB ~= 0
@@ -1689,9 +1696,12 @@ for iterationNumber=1:maxIterations+1
     
     %The blocks of gramA and gramB are not used anymore, gh-27362, nor gramB
     %itself after cond(gramB): Rayleigh-Ritz uses its factor cholGramB
-    clear gramXAR gramRAR gramB
-    if explicitStep %in MATLAB, to clear a name that is not a variable is slow
-        clear gramXAX gramXBX gramXBR gramRBR
+    clear gramB
+    if ~restart %already cleared in the restart branch; clearing non-variables is slow in MATLAB
+        clear gramXAR gramRAR
+        if explicitStep
+            clear gramXAX gramXBX gramXBR gramRBR
+        end
     end
     memoryMonitor = memory_release(memoryMonitor, 'gramXAX', 'gramXAR', ...
         'gramRAR', 'gramXBX', 'gramXBR', 'gramRBR', 'gramB');
@@ -1769,7 +1779,10 @@ for iterationNumber=1:maxIterations+1
         blockVectorBR = [];
         memoryMonitor = memory_release(memoryMonitor, 'blockVectorBR');
     end
-    clear coordR coordP
+    clear coordR
+    if ~restart
+        clear coordP
+    end
     blockVectorX = blockVectorX*coordX(1:blockSize,:) + blockVectorP;
     blockVectorAX = blockVectorAX*coordX(1:blockSize,:) + blockVectorAP;
     if ~isempty(operatorB)
