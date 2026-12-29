@@ -12,7 +12,8 @@ Each benchmark automatically puts [`../src/`](../src/README.md) (and this folder
   - Reports timing, iteration counts (Rayleigh-Ritz steps of the loop), eigenvalue/subspace/residual/orthogonality accuracy, and accuracy-gated speedups (`accuracyPassed`, `speedupValid`, `iterationReductionFactor`, `solverSpeedup`, `totalSpeedup`).
 - [`benchmark_lobpcg_attainable_accuracy.m`](benchmark_lobpcg_attainable_accuracy.m):
   - Runs 16 cases across `[49 50 51]` and `[50 50 50]`, block sizes `4` and `19`, `double` and `single` precision, and unpreconditioned vs. `ichol`-preconditioned modes with `tolerance = 0`.
-  - Records final eigenvalue, subspace, residual, and orthogonality errors alongside pre-stagnation best-trajectory residual norms (`minMaxResidualNorm`, and `bestResidualIteration` as a number of Rayleigh-Ritz steps) and $\log_{10}$ (`dex`) deltas against the saved baseline.
+  - Records final eigenvalue, subspace, residual, and orthogonality errors alongside pre-stagnation best-trajectory residual norms (`minMaxResidualNorm`, `bestResidualIteration`), matched-iterate recursive vs. true double-precision residual diagnostics (`minLoopRecResidualNorm`, `bestLoopRecResidualIteration`, `trueResidualAtBestLoopRecIteration`, `minTrueResidualNorm`, `bestTrueResidualIteration`, `finalLoopRecResidualNorm`, `trueResidualAtFinalLoopIteration` via a bit-identical temporary `lobpcg_traced.m` copy), and $\log_{10}$ (`dex`) deltas against the saved baseline.
+  - When Python with SciPy is available (`BLOPEX_PYTHON` or `python`), also runs paired `scipy.sparse.linalg.lobpcg` cases (`results(i).scipy`, with `tol = 1e-300` in double and `1e-35` in single) via [`scipy_lobpcg_runner.py`](scipy_lobpcg_runner.py) with matched-iterate double-precision true-residual tracking (`trackTrueResiduals = true`, `precision = 'double'/'single'`). Set `BLOPEX_SCIPY_LOBPCG` to test an alternate `lobpcg.py` (such as [scipy#27345](https://github.com/scipy/scipy/pull/27345)).
 - [`benchmark_lobpcg_constraints.m`](benchmark_lobpcg_constraints.m):
   - Benchmarks `lobpcg` under non-invariant linear constraints $Y^* B x = 0$ across four problem families (18 MATLAB/Octave cases plus 14 head-to-head SciPy `lobpcg` cases via [`scipy_lobpcg_runner.py`](scipy_lobpcg_runner.py) when Python/SciPy is available):
     1. `laplacian_2d_constrained` (grid `[30 32]`, $n = 960$, $m \in \lbrace 4, 10 \rbrace$, $s = 4$): 2-D Dirichlet Laplacian with polynomial constraints `[1, x, y, x*y]`, unpreconditioned vs. MIC(0) preconditioned against exact dense `eig(Q'*A*Q)`.
@@ -64,7 +65,7 @@ Each benchmark automatically puts [`../src/`](../src/README.md) (and this folder
 
 ## Running the Benchmarks
 
-From the root of the repository, in PowerShell (optionally set `$env:BLOPEX_SCIPY_LOBPCG = 'path\to\lobpcg.py'` to benchmark a local SciPy PR branch alongside `lobpcg.m` in `benchmark_lobpcg_3d`, `benchmark_lobpcg_constraints`, and `benchmark_lobpcg_solvers`):
+From the root of the repository, in PowerShell (optionally set `$env:BLOPEX_SCIPY_LOBPCG = 'path\to\lobpcg.py'` to benchmark a local SciPy PR branch alongside `lobpcg.m` in `benchmark_lobpcg_3d`, `benchmark_lobpcg_attainable_accuracy`, `benchmark_lobpcg_constraints`, and `benchmark_lobpcg_solvers`):
 
 ### MATLAB
 ```powershell

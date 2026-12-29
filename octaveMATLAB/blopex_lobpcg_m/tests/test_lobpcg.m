@@ -40,9 +40,9 @@ function test_lobpcg
         run_case('requires two inputs', @test_missing_inputs), ...
         run_case('requires numeric initial vectors', @test_non_numeric_vectors), ...
         run_case('rejects fat initial vectors', @test_fat_vectors), ...
-        run_case('rejects small matrices', @test_small_matrix), ...
-        run_case('rejects undersized block problems', @test_small_block_problem), ...
-        run_case('rejects constraints that leave too few degrees of freedom', @test_constraints_leave_problem_too_small), ...
+        run_case('solves small matrices via dense fallback', @test_small_matrix), ...
+        run_case('solves undersized block problems via dense fallback', @test_small_block_problem), ...
+        run_case('solves constrained small problems and rejects overconstrained ones', @test_constraints_leave_problem_too_small), ...
         run_case('rejects duplicate matrix inputs', @test_duplicate_matrix_input), ...
         run_case('rejects duplicate constraints', @test_duplicate_constraints), ...
         run_case('rejects unrecognized inputs', @test_unrecognized_input), ...
@@ -120,6 +120,7 @@ function test_lobpcg
         run_case('sets failureFlag from the final residual norms', @test_failure_flag_matches_final_residuals), ...
         run_case('converges with nearly dependent constraints', @test_ill_conditioned_constraints), ...
         run_case('reports operator outputs of a wrong size', @test_operator_output_size), ...
+        run_case('warns for non-Hermitian Gram matrices when verbose', @test_nonhermitian_gram_warning), ...
         run_case('reports the memory of its blocks with verbosityLevel 2', @test_memory_monitor), ...
         run_case('releases A*Y before the postprocessing', @test_memory_monitor_constraints), ...
         run_case('releases P and its Gram blocks in steps without P', @test_memory_monitor_restarts)];
@@ -242,29 +243,177 @@ function test_fat_vectors
 end
 
 function test_small_matrix
-    matrixSize = C.smallMatrixSize;
-    expect_error(@() lobpcg(randn(matrixSize, 1), eye(matrixSize)), ...
-        'BLOPEX:lobpcg:MatrixTooSmall');
+    % n = 4, k = 1 (n < 5*k) and n = 1, k = 1 use the dense fallback with a
+    % warning; n = 5, k = 1 satisfies n >= 5*k and runs LOBPCG normally.
+    A4 = diag([4, 1, 3, 2]);
+    assertWarningId(@() lobpcg(randn(4, 1), A4), ...
+        'BLOPEX:lobpcg:SmallProblemDenseFallback');
+    ws = warning('off', 'BLOPEX:lobpcg:SmallProblemDenseFallback');
+    wc = onCleanup(@() warning(ws));
+    [V4, lam4, flag4, lHist4, rHist4] = lobpcg(randn(4, 2), A4, 1e-10, 20, 0);
+    assert(flag4 == 0);
+    assert_close(lam4, [1; 2], 1e-12);
+    assert(isequal(size(V4), [4, 2]) && isequal(size(lHist4), [2, 1]) && ...
+        isequal(size(rHist4), [2, 1]));
+    assert(max(rHist4) <= 1e-12);
+    [V1, lam1, flag1] = lobpcg(1, 3.5, 1e-10, 20, 0);
+    assert(flag1 == 0 && abs(lam1 - 3.5) <= 1e-12 && abs(abs(V1) - 1) <= 1e-12);
+    [V1g, lam1g, flag1g] = lobpcg(1, 3.5, @(x) 2 * x, 1e-10, 20, 0);
+    assert(flag1g == 0 && abs(lam1g - 1.75) <= 1e-12 && ...
+        abs(abs(V1g) - 1 / sqrt(2)) <= 1e-12);
+    clear wc
+    % n = 5, k = 1 runs LOBPCG without the dense fallback warning
+    [V5, lam5, flag5] = lobpcg(randn(5, 1), diag(1:5), 1e-8, 50, 0);
+    assert(flag5 == 0 && abs(lam5 - 1) <= 1e-8 && isequal(size(V5), [5, 1]));
 end
 
 function test_small_block_problem
     problemSize = C.smallProblemSize;
     problemBlockSize = C.smallProblemBlockSize;
-    expect_error(@() lobpcg(randn(problemSize, problemBlockSize), ...
-        diag(1:problemSize)), ...
-        'BLOPEX:lobpcg:MatrixTooSmall');
+    A = diag(1:problemSize);
+    B = diag(linspace(1, 2, problemSize));
+    assertWarningId(@() lobpcg(randn(problemSize, problemBlockSize), A), ...
+        'BLOPEX:lobpcg:SmallProblemDenseFallback');
+    ws = warning('off', 'BLOPEX:lobpcg:SmallProblemDenseFallback');
+    wc = onCleanup(@() warning(ws));
+    % Standard dense, generalized function-handle, single, and complex Hermitian
+    [V, lam, flag] = lobpcg(randn(problemSize, problemBlockSize), A, 1e-10, 20, 0);
+    assert(flag == 0);
+    assert_close(lam, (1:problemBlockSize)', 1e-11);
+    assert_close(V' * V, eye(problemBlockSize), 1e-11);
+
+    [Vg, lamg, flagg] = lobpcg(randn(problemSize, problemBlockSize), ...
+        @(x) A * x, @(x) B * x, 1e-10, 20, 0);
+    assert(flagg == 0);
+    exactGen = sort((1:problemSize)' ./ diag(B));
+    assert_close(lamg, exactGen(1:problemBlockSize), 1e-11);
+    assert_close(Vg' * B * Vg, eye(problemBlockSize), 1e-11);
+
+    [Vs, lams, flags] = lobpcg(single(randn(problemSize, problemBlockSize)), ...
+        single(A), single(1e-4), 20, 0);
+    assert(flags == 0 && isa(Vs, 'single'));
+    assert_close(double(lams), (1:problemBlockSize)', 1e-4);
+
+    [Vms, lamms, flagms] = lobpcg(randn(problemSize, problemBlockSize), ...
+        single(A), 1e-4, 20, 0);
+    assert(flagms == 0 && isa(Vms, 'single') && isa(lamms, 'single'));
+    assert_close(double(lamms), (1:problemBlockSize)', 1e-4);
+
+    [Vsp, lamsp, flagsp] = lobpcg(sparse(randn(problemSize, problemBlockSize)), ...
+        sparse(A), 1e-10, 20, 0);
+    assert(flagsp == 0 && issparse(Vsp));
+    assert_close(lamsp, (1:problemBlockSize)', 1e-11);
+
+    memOut = captureSolverOutput(@() lobpcg( ...
+        randn(problemSize, problemBlockSize), A, 1e-10, 20, 2));
+    assert(has_substring(memOut, 'still referenced at return: blockVectorX'));
+
+    H = A + 0.1i * (diag(ones(problemSize - 1, 1), 1) - ...
+        diag(ones(problemSize - 1, 1), -1));
+    [Vh, lamh, flagh] = lobpcg(randn(problemSize, problemBlockSize) + ...
+        1i * randn(problemSize, problemBlockSize), H, 1e-10, 20, 0);
+    assert(flagh == 0);
+    exactH = sort(real(eig(H)));
+    assert_close(lamh, exactH(1:problemBlockSize), 1e-11);
+    assert_close(Vh' * Vh, eye(problemBlockSize), 1e-11);
+
+    % Non-positive-definite B is still rejected in the dense fallback
+    expect_error(@() lobpcg(randn(problemSize, problemBlockSize), A, -B), ...
+        'BLOPEX:lobpcg:InitialNotFullRank');
+    clear wc
 end
 
 function test_constraints_leave_problem_too_small
     problemSize = C.smallProblemSize;
     blockSize = 3;
     constraintCount = 6;
-    basis = eye(problemSize, blockSize + constraintCount);
-    initialVectors = basis(:, 1:blockSize);
-    constraints = basis(:, blockSize + 1:end);
-    operatorA = diag(1:problemSize);
-    expect_error(@() lobpcg(initialVectors, operatorA, constraints), ...
-        'BLOPEX:lobpcg:MatrixTooSmall');
+    % Non-invariant constraints with blockSize <= n - sizeY < 5*blockSize
+    t = linspace(-1, 1, problemSize)';
+    constraints = [ones(problemSize, 1), t, t.^2, t.^3, sin(t), cos(t)];
+    operatorA = diag(1:problemSize) + 0.2 * (diag(ones(problemSize - 1, 1), 1) + ...
+        diag(ones(problemSize - 1, 1), -1));
+    operatorB = 2 * eye(problemSize) + 0.3 * (diag(ones(problemSize - 1, 1), 1) + ...
+        diag(ones(problemSize - 1, 1), -1));
+    initialVectors = randn(problemSize, blockSize);
+    assertWarningId(@() lobpcg(initialVectors, operatorA, constraints), ...
+        'BLOPEX:lobpcg:SmallProblemDenseFallback');
+    ws = warning('off', 'BLOPEX:lobpcg:SmallProblemDenseFallback');
+    wc = onCleanup(@() warning(ws));
+
+    % Standard constrained dense fallback
+    [Vs, lams, flags] = lobpcg(initialVectors, operatorA, constraints, 1e-10, 20, 0);
+    assert(flags == 0);
+    [Qfull, ~] = qr(constraints);
+    Z = Qfull(:, constraintCount + 1:end);
+    exactS = sort(real(eig((Z' * operatorA * Z + (Z' * operatorA * Z)') * 0.5)));
+    assert_close(lams, exactS(1:blockSize), 1e-11);
+    assert(norm(constraints' * Vs, 'fro') <= 1e-11);
+    assert_close(Vs' * Vs, eye(blockSize), 1e-11);
+
+    % Generalized constrained dense fallback
+    [Vg, lamg, flagg] = lobpcg(initialVectors, operatorA, operatorB, ...
+        constraints, 1e-10, 20, 0);
+    assert(flagg == 0);
+    [QfullB, ~] = qr(operatorB * constraints);
+    Zb = QfullB(:, constraintCount + 1:end);
+    exactG = sort(real(eig(Zb' * operatorA * Zb, Zb' * operatorB * Zb)));
+    assert_close(lamg, exactG(1:blockSize), 1e-11);
+    assert(norm(constraints' * operatorB * Vg, 'fro') <= 1e-11);
+    assert_close(Vg' * operatorB * Vg, eye(blockSize), 1e-11);
+    clear wc
+
+    % Fewer free degrees of freedom than blockSize (n - sizeY < blockSize) errors
+    tooManyConstraints = eye(10, 7);
+    expect_error(@() lobpcg(randn(10, 4), diag(1:10), tooManyConstraints), ...
+        'BLOPEX:lobpcg:ConstraintsTooTight');
+end
+
+function test_nonhermitian_gram_warning
+    n = 30;
+    k = 2;
+    A = diag(1:n);
+    skew = 1e-3 * (diag(ones(n - 1, 1), 1) - diag(ones(n - 1, 1), -1));
+    B = 2 * eye(n);
+    X = sin((1:n)' * (1:k) + 1);
+
+    % Non-Hermitian A warns with verbosityLevel = 1 (even for maxIterations = 0)
+    assertWarningId(@() captureSolverOutput(@() lobpcg(X, A + skew, 1e-8, 0, 1)), ...
+        'BLOPEX:lobpcg:NonHermitianGram');
+    assertWarningId(@() captureSolverOutput(@() lobpcg(X, A + skew, 1e-8, 3, 1)), ...
+        'BLOPEX:lobpcg:NonHermitianGram');
+
+    % Non-Hermitian B warns with verbosityLevel = 1
+    assertWarningId(@() captureSolverOutput(@() lobpcg(X, A, B + skew, 1e-8, 2, 1)), ...
+        'BLOPEX:lobpcg:NonHermitianGram');
+
+    % Small-n dense fallback also warns on non-Hermitian A when verbose
+    ws = warning('off', 'BLOPEX:lobpcg:SmallProblemDenseFallback');
+    wc = onCleanup(@() warning(ws));
+    assertWarningId(@() captureSolverOutput(@() lobpcg(X(1:8, :), ...
+        A(1:8, 1:8) + skew(1:8, 1:8), 1e-8, 5, 1)), ...
+        'BLOPEX:lobpcg:NonHermitianGram');
+    clear wc
+
+    % Quiet mode (verbosityLevel = 0) emits no NonHermitianGram warning
+    warningState = warning;
+    [prevMsg, prevId] = lastwarn;
+    cleanup = onCleanup(@() restore_warning_state(warningState, prevMsg, prevId));
+    if exist('OCTAVE_VERSION', 'builtin') ~= 0
+        mean(1);
+    end
+    lastwarn('', '');
+    lobpcg(X, A + skew, 1e-8, 3, 0);
+    [~, quietWarnId] = lastwarn;
+    assert(~strcmp(quietWarnId, 'BLOPEX:lobpcg:NonHermitianGram'), ...
+        'Unexpected NonHermitianGram warning in quiet mode.');
+
+    % Symmetric A and B emit no NonHermitianGram warning even when verbose
+    lastwarn('', '');
+    captureSolverOutput(@() lobpcg(X, A, B, 1e-8, 3, 1));
+    [~, symWarnId] = lastwarn;
+    assert(~strcmp(symWarnId, 'BLOPEX:lobpcg:NonHermitianGram'), ...
+        'Unexpected NonHermitianGram warning for symmetric operators: %s', symWarnId);
+    clear cleanup
 end
 
 function test_duplicate_matrix_input

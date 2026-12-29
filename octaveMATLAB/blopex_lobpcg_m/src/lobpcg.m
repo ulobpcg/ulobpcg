@@ -80,11 +80,19 @@ function [blockVectorX,lambda,varargout] = ...
 %   * verbosityLevel - either 0 (no info), 1, or 2 (with pictures, and a
 %     report of every n-by-blockSize or small block made or released, with
 %     the numbers and memory of those still referenced, gh-27362);
-%     by default, verbosityLevel = 0.
+%     by default, verbosityLevel = 0. When verbosityLevel > 0, lobpcg also
+%     warns (BLOPEX:lobpcg:NonHermitianGram) if a freshly computed Gram
+%     matrix (or dense operator in the small-problem fallback) is not
+%     Hermitian within 10*eps relative in the 1-norm, as in SciPy.
 %
 % Required output: blockVectorX and lambda (both class numeric) are
 % computed blockSize eigenpairs, where blockSize=size(blockVectorX,2)
 % for the initial guess blockVectorX if it is full rank.
+% When n - sizeY < 5*blockSize, lobpcg warns
+% (BLOPEX:lobpcg:SmallProblemDenseFallback) and solves the (optionally
+% constrained) problem directly with a dense eigensolver instead of LOBPCG
+% iterations (for n = 1, numeric 1-by-1 optional arguments are parsed as
+% scalar parameters, so pass a generalized operatorB as a function handle).
 %
 % Optional output: failureFlag (0 or 1), lambdaHistory (class numeric)
 % and residualNormsHistory (class numeric) are described above.
@@ -304,10 +312,6 @@ if blockSize > n
     error('BLOPEX:lobpcg:FirstInputFat',...
         'The first input argument blockVectorX must be tall, not fat');
 end
-if n < 6
-    error('BLOPEX:lobpcg:MatrixTooSmall',...
-        'The code does not work for matrices of small sizes');
-end
 count_string = 0;
 operatorT = [];
 operatorB = [];
@@ -322,7 +326,8 @@ for j = 1:nargin-2
     if isa(varargin{j}, 'string') && isscalar(varargin{j})
         varargin{j} = char(varargin{j}); %a function name, not a scalar
     end
-    if isequal(size(varargin{j}),[n,n])
+    if isnumeric(varargin{j}) && n > 1 && ndims(varargin{j}) == 2 && ...
+            size(varargin{j}, 1) == n && size(varargin{j}, 2) == n
         if isempty(operatorB)
             operatorB = varargin{j};
         else
@@ -330,7 +335,9 @@ for j = 1:nargin-2
                 ['Too many matrix input arguments. ',...
                 'Preconditioner operatorT must be an M-function']);
         end
-    elseif isequal(size(varargin{j},1),n) && size(varargin{j},2) < n
+    elseif isnumeric(varargin{j}) && ndims(varargin{j}) == 2 && ...
+            size(varargin{j}, 1) == n && size(varargin{j}, 2) < n && ...
+            size(varargin{j}, 2) > 0
         if isempty(blockVectorY)
             blockVectorY = varargin{j};
             sizeY=size(blockVectorY,2);
@@ -617,7 +624,13 @@ if hasConstraints
     memoryMonitor = memory_release(memoryMonitor, 'blockVectorBY', 'gramC', 'cholC', ...
         'cholPass');
 
-    if ~isempty(operatorT)
+    if n - sizeY < blockSize
+        error('BLOPEX:lobpcg:ConstraintsTooTight',...
+            ['The problem size minus the number of constraints is ',...
+            'smaller than the block size.']);
+    end
+
+    if ~isempty(operatorT) && n - sizeY >= 5*blockSize
         blockVectorTQC = mygather(feval(operatorT, blockVectorQC));
         check_output_size(blockVectorTQC, size(blockVectorQC), 'operatorT');
         if isa(blockVectorQC, 'double') && isa(blockVectorTQC, 'single')
@@ -648,7 +661,8 @@ if hasConstraints
         end
     end
 
-    if ~issparse(blockVectorX) && isa(blockVectorX, 'single')
+    if ~issparse(blockVectorX) && isa(blockVectorX, 'single') && ...
+            n - sizeY >= 5*blockSize
         if issparse(blockVectorQC)
             blockVectorQC = full(blockVectorQC);
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorQC', blockVectorQC);
@@ -662,7 +676,27 @@ if hasConstraints
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorTQC', blockVectorTQC);
         end
     end
-
+else
+    blockVectorQC = [];
+end
+% Small problems (n - sizeY < 5*blockSize): fall back to a dense
+% eigensolver with a warning, as in SciPy, also supporting constraints Y.
+if n - sizeY < 5*blockSize
+    [blockVectorX, lambda, failureFlag, lambdaHistory, ...
+        residualNormsHistory, memoryMonitor] = solve_small_dense( ...
+        blockVectorX, operatorA, operatorB, hasConstraints, ...
+        blockVectorQC, sizeY, residualTolerance, verbosityLevel, ...
+        mygather, memoryMonitor);
+    clear blockVectorQC blockVectorY coordBY
+    memoryMonitor = memory_release(memoryMonitor, 'blockVectorQC', ...
+        'blockVectorY', 'coordBY');
+    memory_close(memoryMonitor);
+    varargout(1) = {failureFlag};
+    varargout(2) = {lambdaHistory};
+    varargout(3) = {residualNormsHistory};
+    return
+end
+if hasConstraints
     colNormsXBefore = mygather(full(sqrt(sum(conj(blockVectorX) .* blockVectorX, 1))));
     for projPass = 1:2
         if isempty(operatorB)
@@ -735,6 +769,9 @@ else
     check_output_size(blockVectorBX, size(blockVectorX), 'operatorB');
     memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
     gramXBX=mygather(blockVectorX'*blockVectorBX);
+    if verbosityLevel > 0
+        report_nonhermitian(gramXBX, 'gramB');
+    end
     if ~isreal(gramXBX)
         gramXBX=(gramXBX+gramXBX')*0.5;
     end
@@ -764,16 +801,6 @@ accurate = factor_rcond(gramXBX) > eps(class(gramXBX))^(1/4);
 %gramXBX is not used anymore, gh-27362
 clear gramXBX
 memoryMonitor = memory_release(memoryMonitor, 'gramXBX');
-% Checking if the problem is big enough for the algorithm,
-% i.e. n-sizeY > 5*blockSize
-% Theoretically, the algorithm should be able to run if
-% n-sizeY > 3*blockSize,
-% but the extreme cases might be unstable, so we use 5 instead of 3 here.
-if n-sizeY < 5*blockSize
-    error('BLOPEX:lobpcg:MatrixTooSmall','%s\n%s', ...
-        'The problem size is too small, relative to the block size.',...
-        'Try using eig() or eigs() instead.');
-end
 % Preallocation; R, A*R and B*R are made in each iteration, and P, A*P and
 % B*P by its update, so that none is kept while not used, gh-27362
 residualNormsHistory=zeros(blockSize,maxIterations+2);
@@ -819,6 +846,9 @@ if hasConstraints
     memoryMonitor = memory_track(memoryMonitor, 'blockVectorAY', blockVectorAY);
 end
 gramXAX = mygather(full(blockVectorX'*blockVectorAX));
+if verbosityLevel > 0
+    report_nonhermitian(gramXAX, 'gramA');
+end
 gramXAX = (gramXAX + gramXAX')*0.5;
 memoryMonitor = memory_track(memoryMonitor, 'gramXAX', gramXAX);
 if ~all(isfinite(gramXAX(:)))
@@ -1112,6 +1142,9 @@ for iterationNumber=1:maxIterations+1
             end
             memoryMonitor = memory_track(memoryMonitor, 'blockVectorBR', blockVectorBR);
             gramRBR=mygather(blockVectorR'*blockVectorBR);
+            if verbosityLevel > 0
+                report_nonhermitian(gramRBR, 'gramB');
+            end
         end
         if ~isreal(gramRBR)
             gramRBR=(gramRBR+gramRBR')*0.5;
@@ -1452,6 +1485,9 @@ for iterationNumber=1:maxIterations+1
     % values (in the test test_non_invariant_forced_iteration_stability)
     gramXAR=mygather(full(blockVectorAX'*blockVectorR));
     gramRAR=mygather(full(blockVectorAR'*blockVectorR));
+    if verbosityLevel > 0
+        report_nonhermitian(gramRAR, 'gramA');
+    end
     gramRAR=(gramRAR'+gramRAR)*0.5;
     memoryMonitor = memory_track(memoryMonitor, 'gramXAR', gramXAR);
     memoryMonitor = memory_track(memoryMonitor, 'gramRAR', gramRAR);
@@ -1909,6 +1945,9 @@ else
     end
     memoryMonitor = memory_track(memoryMonitor, 'blockVectorBX', blockVectorBX);
     gramXBX = mygather(full(blockVectorX'*blockVectorBX));
+    if verbosityLevel > 0
+        report_nonhermitian(gramXBX, 'gramB');
+    end
 end
 gramXBX=(gramXBX'+gramXBX)*0.5;
 memoryMonitor = memory_track(memoryMonitor, 'gramXBX', gramXBX);
@@ -1919,6 +1958,9 @@ else
 end
 memoryMonitor = memory_track(memoryMonitor, 'blockVectorAX', blockVectorAX);
 gramXAX = mygather(full(blockVectorX'*blockVectorAX));
+if verbosityLevel > 0
+    report_nonhermitian(gramXAX, 'gramA');
+end
 gramXAX = (gramXAX + gramXAX')*0.5;
 memoryMonitor = memory_track(memoryMonitor, 'gramXAX', gramXAX);
 %Raileigh-Ritz for blockVectorX, which is already operatorB-orthonormal.
@@ -2041,6 +2083,170 @@ memory_close(memoryMonitor);
 varargout(1)={failureFlag};
 varargout(2)={lambdaHistory(1:blockSize,1:iterationNumber+1)};
 varargout(3)={residualNormsHistory(1:blockSize,1:iterationNumber+1)};
+end
+
+function report_nonhermitian(M, name)
+%REPORT_NONHERMITIAN Warn if M is not Hermitian within 10*eps in the 1-norm,
+%as in SciPy's _report_nonhermitian. Skips non-finite entries so finite-value
+%checks handle them cleanly.
+if isempty(M) || ~all(isfinite(M(:)))
+    return
+end
+M = full(M);
+nmd = norm(M - M', 1);
+tol = 10 * eps(class(M));
+tol = max(tol, tol * norm(M, 1));
+if nmd > tol
+    warning('BLOPEX:lobpcg:NonHermitianGram', ...
+        ['Matrix %s of class %s is not Hermitian: ', ...
+         'norm(M - M'', 1) = %.3e exceeds %.3e.'], ...
+        name, class(M), nmd, tol);
+end
+end
+
+function [blockVectorX, lambda, failureFlag, lambdaHistory, ...
+    residualNormsHistory, memoryMonitor] = solve_small_dense( ...
+    blockVectorX, operatorA, operatorB, hasConstraints, ...
+    blockVectorQC, sizeY, residualTolerance, verbosityLevel, ...
+    mygather, memoryMonitor)
+%SOLVE_SMALL_DENSE Dense fallback when n - sizeY < 5*blockSize, as in SciPy,
+%supporting standard, generalized, and (non-)invariant constrained problems.
+[n, blockSize] = size(blockVectorX);
+warning('BLOPEX:lobpcg:SmallProblemDenseFallback', ...
+    ['The problem size %d minus the constraints size %d is too small ', ...
+     'relative to the block size %d. Using a dense eigensolver instead ', ...
+     'of LOBPCG iterations.'], n, sizeY, blockSize);
+probeEye = eye(n, class(blockVectorX));
+if isnumeric(operatorA)
+    if ndims(operatorA) ~= 2 || size(operatorA, 1) ~= n || ...
+            size(operatorA, 2) ~= n
+        error('BLOPEX:lobpcg:InvalidOperatorSize', ...
+            'operatorA must have size [%d, %d], received [%d, %d].', ...
+            n, n, size(operatorA, 1), size(operatorA, 2));
+    end
+    denseA = full(mygather(operatorA));
+    if isa(blockVectorX, 'single') && isa(denseA, 'double')
+        denseA = single(denseA);
+    end
+else
+    denseA = full(mygather(feval(operatorA, probeEye)));
+    check_output_size(denseA, [n, n], 'operatorA');
+end
+if isempty(operatorB)
+    denseB = [];
+else
+    if isnumeric(operatorB)
+        if ndims(operatorB) ~= 2 || size(operatorB, 1) ~= n || ...
+                size(operatorB, 2) ~= n
+            error('BLOPEX:lobpcg:InvalidOperatorSize', ...
+                'operatorB must have size [%d, %d], received [%d, %d].', ...
+                n, n, size(operatorB, 1), size(operatorB, 2));
+        end
+        denseB = full(mygather(operatorB));
+        if isa(blockVectorX, 'single') && isa(denseB, 'double')
+            denseB = single(denseB);
+        end
+    else
+        denseB = full(mygather(feval(operatorB, probeEye)));
+        check_output_size(denseB, [n, n], 'operatorB');
+    end
+    if isa(denseA, 'single') && isa(denseB, 'double')
+        denseB = single(denseB);
+    elseif isa(denseB, 'single') && isa(denseA, 'double')
+        denseA = single(denseA);
+    end
+end
+if verbosityLevel > 0
+    report_nonhermitian(denseA, 'gramA');
+    if ~isempty(denseB)
+        report_nonhermitian(denseB, 'gramB');
+    end
+end
+if ~all(isfinite(denseA(:))) || (~isempty(denseB) && ~all(isfinite(denseB(:))))
+    error('BLOPEX:lobpcg:InitialGramNotFinite', ...
+        'Dense operator matrix is not finite.');
+end
+denseA = (denseA + denseA') * 0.5;
+if ~isempty(denseB)
+    denseB = (denseB + denseB') * 0.5;
+end
+if hasConstraints
+    [qFull, ~] = qr(double(full(blockVectorQC)));
+    basisZ = qFull(:, sizeY + 1:n);
+    if isa(denseA, 'single')
+        basisZ = single(basisZ);
+    end
+    reducedA = basisZ' * denseA * basisZ;
+    reducedA = (reducedA + reducedA') * 0.5;
+    if isempty(denseB)
+        [eigVecs, eigVals] = eig(reducedA);
+        [lambda, order] = sort(real(diag(eigVals)));
+        lambda = lambda(1:blockSize);
+        vectors = basisZ * eigVecs(:, order(1:blockSize));
+    else
+        reducedB = basisZ' * denseB * basisZ;
+        reducedB = (reducedB + reducedB') * 0.5;
+        [cholBr, flagBr] = chol(reducedB);
+        if flagBr ~= 0
+            error('BLOPEX:lobpcg:InitialNotFullRank', ...
+                'operatorB is not positive definite on the constrained subspace.');
+        end
+        scaledA = (cholBr' \ reducedA) / cholBr;
+        scaledA = (scaledA + scaledA') * 0.5;
+        [eigVecs, eigVals] = eig(scaledA);
+        [lambda, order] = sort(real(diag(eigVals)));
+        lambda = lambda(1:blockSize);
+        vectors = basisZ * (cholBr \ eigVecs(:, order(1:blockSize)));
+    end
+else
+    if isempty(denseB)
+        [eigVecs, eigVals] = eig(denseA);
+        [lambda, order] = sort(real(diag(eigVals)));
+        lambda = lambda(1:blockSize);
+        vectors = eigVecs(:, order(1:blockSize));
+    else
+        [cholB, flagB] = chol(denseB);
+        if flagB ~= 0
+            error('BLOPEX:lobpcg:InitialNotFullRank', ...
+                'operatorB is not positive definite.');
+        end
+        scaledA = (cholB' \ denseA) / cholB;
+        scaledA = (scaledA + scaledA') * 0.5;
+        [eigVecs, eigVals] = eig(scaledA);
+        [lambda, order] = sort(real(diag(eigVals)));
+        lambda = lambda(1:blockSize);
+        vectors = cholB \ eigVecs(:, order(1:blockSize));
+    end
+end
+if isempty(denseB)
+    res = denseA * vectors - bsxfun(@times, vectors, lambda');
+else
+    res = denseA * vectors - bsxfun(@times, denseB * vectors, lambda');
+end
+if hasConstraints
+    qcFull = full(blockVectorQC);
+    if isa(res, 'single') && isa(qcFull, 'double')
+        qcFull = single(qcFull);
+    end
+    for projPass = 1:2
+        res = res - qcFull * (qcFull' * res);
+    end
+end
+residualNorms = full(sqrt(sum(conj(res) .* res, 1)'));
+failureFlag = double(~all(isfinite(residualNorms)) || ...
+    ~all(residualNorms <= residualTolerance));
+if issparse(blockVectorX) && isa(vectors, 'double')
+    blockVectorX = sparse(vectors);
+else
+    blockVectorX = vectors;
+end
+memoryMonitor = memory_track(memoryMonitor, 'blockVectorX', blockVectorX);
+lambdaHistory = mygather(lambda);
+residualNormsHistory = mygather(residualNorms);
+if verbosityLevel
+    fprintf('Final Eigenvalues lambda %17.16e \n', mygather(lambda));
+    fprintf('Final Residual Norms %e \n', mygather(residualNorms'));
+end
 end
 
 function [skewed, normGram] = is_skewed(gram)
@@ -2374,7 +2580,8 @@ end
 
 function check_output_size(output, inputSize, operatorName)
 %CHECK_OUTPUT_SIZE Error unless an operator kept the size of its input.
-if ~isequal(size(output), inputSize)
+if ndims(output) ~= 2 || size(output, 1) ~= inputSize(1) || ...
+        size(output, 2) ~= inputSize(2)
     error('BLOPEX:lobpcg:OperatorOutputSize',...
         '%s returned a %i-by-%i array for a %i-by-%i input.',operatorName,...
         size(output,1),size(output,2),inputSize(1),inputSize(2));
